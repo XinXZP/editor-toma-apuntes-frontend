@@ -6,7 +6,6 @@ function App() {
   return (
       <Router>
         <Routes>
-          <Route path="/" element={<h1>Inicio</h1>} />
           <Route path="/register" element={<Registro />} />
         </Routes>
       </Router>

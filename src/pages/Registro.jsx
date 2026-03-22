@@ -1,37 +1,102 @@
 import React, { useState } from "react";
+import "./Registro.css";
 import { registrarUsuario } from "../services/usuarioService.jsx";
+import GoogleLogo from '../assets/IconoGoogle.jpg';
 
 export default function Registro() {
     const [nombre, setNombre] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [copassword, setCopassword] = useState("");
+    //const [showPassword, setShowPassword] = useState(false);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+
+        if (password !== copassword) {
+            alert("Las contraseñas no coinciden");
+            return;
+        }
+
         try {
-            if (password == copassword) {
-                const usuario = {nombre, email, password};
-                const resultado = await registrarUsuario(usuario);
-                alert("Usuario registrado correctamente");
-                console.log(resultado);
-            }
-            else {
-                alert("La confirmación no coincide con la contraseña.");
-            }
+            const usuario = {nombre, email, password};
+            await registrarUsuario(usuario);
+            alert("Usuario registrado correctamente");
         } catch (error) {
             alert("Error al registrar usuario: " + error);
         }
     };
 
     return (
-        <form onSubmit={handleSubmit}>
-            <h2>Registro</h2>
-            <input placeholder="Nombre" value={nombre} onChange={e => setNombre(e.target.value)} />
-            <input placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} />
-            <input placeholder="Contraseña" type="password" value={password} onChange={e => setPassword(e.target.value)} />
-            <input placeholder="Confirmación" type="password" value={copassword} onChange={e => setCopassword(e.target.value)} />
-            <button type="submit">Registrarse</button>
-        </form>
+        <div className="container">
+            <div className="card">
+
+                <h2>Crear cuenta nueva</h2>
+
+                <form onSubmit={handleSubmit}>
+
+                    <input
+                        type="text"
+                        placeholder="Nombre"
+                        value={nombre}
+                        onChange={(e) => setNombre(e.target.value)}
+                        required
+                    />
+
+                    {/*el código para poner el botón que controla la visibilidad de la contraseña*/}
+                    {/* <div className="input-group">
+                        <input
+                            type={showPassword ? "text" : "password"}
+                            placeholder="Contraseña"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            required
+                        />
+
+
+                        {password && (
+                            <button
+                                type="button"
+                                className="toggle-password"
+                                onClick={() => setShowPassword(!showPassword)}
+                            >
+                            </button>
+                        )}
+                    </div> */}
+
+                    <input
+                        type={"password"}
+                        placeholder="Contraseña"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required
+                    />
+
+                    <input
+                        type="password"
+                        placeholder="Confirmar contraseña"
+                        value={copassword}
+                        onChange={(e) => setCopassword(e.target.value)}
+                        required
+                    />
+
+                    <button type="submit" className="btn-primary" onClick={() => setEmail("0")}>
+                        Registrarse
+                    </button>
+                </form>
+
+                <div className="divider">o</div>
+
+                <button className="btn-google" onClick={() => setEmail("1")}>
+                    <img
+                        src={GoogleLogo}
+                        alt="Google logo"
+                        className="google-logo"
+                    />
+                    Registrarse con Google
+                </button>
+
+            </div>
+        </div>
     );
 }
