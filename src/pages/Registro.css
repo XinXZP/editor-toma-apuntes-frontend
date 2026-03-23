@@ -1,0 +1,103 @@
+html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background-color: white;
+}
+
+/* Fondo general */
+.container {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background-color: white;
+}
+
+/* Tarjeta */
+.card {
+    background: white;
+    padding: 2rem;
+    border-radius: 16px;
+    width: 320px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+    text-align: center;
+}
+
+/* Título */
+.card h2 {
+    margin-bottom: 1.5rem;
+}
+
+/* Inputs */
+.card input {
+    width: 100%;
+    padding: 10px;
+    margin-bottom: 1rem;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    outline: none;
+    transition: 0.2s;
+}
+
+.card input:focus {
+    border-color: #4a90e2;
+}
+
+/* Botón principal */
+.btn-primary {
+    width: 100%;
+    padding: 10px;
+    border: none;
+    border-radius: 8px;
+    background-color: #4a90e2;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.btn-primary:hover {
+    background-color: #357bd8;
+}
+
+/* Separador */
+.divider {
+    margin: 1rem 0;
+    color: #888;
+}
+
+/* Botón Google */
+.btn-google {
+    width: 100%;
+
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    background-color: white;
+    cursor: pointer;
+    transition: 0.2s;
+    display: flex;           /* Para alinear logo y texto horizontalmente */
+    align-items: center;     /* Centrar verticalmente */
+    justify-content: center; /* Centrar horizontalmente si quieres */
+    gap: 8px;                /* Espacio entre logo y texto */
+}
+
+.btn-google:hover {
+    background-color: #f0f0f0;
+}
+
+/*Logo de google*/
+.google-logo {
+    width: 4vh;  /* Tamaño del logo */
+    height: 4vh; /* Mantiene proporción cuadrada */
+
+}
+
+
+.text-link {
+    cursor: pointer;
+    color: #007bff;
+    margin-top: 10px;
+    text-align: center;
+    text-decoration: underline;
+}
