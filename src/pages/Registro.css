@@ -92,3 +92,12 @@ html, body {
     height: 4vh; /* Mantiene proporción cuadrada */
 
 }
+
+
+.text-link {
+    cursor: pointer;
+    color: #007bff;
+    margin-top: 10px;
+    text-align: center;
+    text-decoration: underline;
+}

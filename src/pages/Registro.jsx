@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import "./Registro.css";
 import { registrarUsuario } from "../services/usuarioService.jsx";
 import GoogleLogo from '../assets/IconoGoogle.jpg';
+import {useNavigate} from "react-router-dom";
 
 export default function Registro() {
     const [nombre, setNombre] = useState("");
@@ -9,6 +10,8 @@ export default function Registro() {
     const [password, setPassword] = useState("");
     const [copassword, setCopassword] = useState("");
     //const [showPassword, setShowPassword] = useState(false);
+
+    const navigate = useNavigate();
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -21,7 +24,8 @@ export default function Registro() {
         try {
             const usuario = {nombre, email, password};
             await registrarUsuario(usuario);
-            alert("Usuario registrado correctamente");
+            //alert("Usuario registrado correctamente");
+            navigate(`/login`);
         } catch (error) {
             alert("Error al registrar usuario: " + error);
         }
@@ -85,9 +89,16 @@ export default function Registro() {
                     </button>
                 </form>
 
+                <p
+                    className="text-link"
+                    onClick={() => window.location.href = "/login"} // Cambia la ruta si es diferente
+                >
+                    ¿Quieres iniciar sesión?
+                </p>
+
                 <div className="divider">o</div>
 
-                <button className="btn-google" onClick={() => setEmail("1")}>
+                <button className="btn-google" onClick={() => window.location.href = "http://localhost:8080/oauth2/authorization/google"}>
                     <img
                         src={GoogleLogo}
                         alt="Google logo"
