@@ -1,0 +1,33 @@
+import axios from "axios";
+
+const API_URL = "http://localhost:8080/api/tfg-editor/usuario/";
+
+const token = localStorage.getItem("token");
+
+export const crearCarpeta = async (usuarioId, carpeta) => {
+    try {
+        await axios.post(`${API_URL}`+usuarioId+`/carpeta`, carpeta, {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json"
+            }
+        });
+
+    } catch (error) {
+        throw error.response?.data || error.message;
+    }
+};
+
+export const obtenerCarpetas = async (usuarioId, carpetaId) => {
+    try {
+        const response = await axios.get(`${API_URL}`+usuarioId+`/carpeta/`+carpetaId, {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json"
+            }
+        });
+        return response.data;
+    } catch (error) {
+        throw error.response?.data || error.message;
+    }
+};
