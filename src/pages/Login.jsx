@@ -18,7 +18,7 @@ export default function Login() {
             const usuario = {nombre, email, password};
             const usuario_id = await loginUsuario(usuario);
             //alert("Usuario logueado correctamente");
-            navigate(`/usuario/${usuario_id}/principal`);
+            navigate(`/usuario/${usuario_id}/carpeta/0`);
         } catch (error) {
             alert("Error al loguear usuario: " + error);
         }

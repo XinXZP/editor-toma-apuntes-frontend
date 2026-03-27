@@ -1,4 +1,11 @@
-/* 🔝 TOPBAR */
+.container-fluid {
+    margin: 0 auto; /* Centra el contenido */
+    padding: 0;
+    display: block; /* Asegura que sea bloque, no flex */
+    width: 100%;
+}
+
+/* 🔝 TOPBAR - Ocupa todo el ancho */
 .topbar {
     display: flex;
     justify-content: space-between;
@@ -6,20 +13,102 @@
     padding: 12px 20px;
     border-bottom: 1px solid #eee;
     background-color: white;
+    width: 100%; /* Ocupa todo el ancho */
+    box-sizing: border-box; /* Incluye padding en el ancho */
 }
 
-/* IZQUIERDA */
+/* Asegurar que los elementos internos se alineen correctamente */
 .topbar-left {
     display: flex;
     gap: 10px;
+    align-items: center;
 }
 
-/* DERECHA */
 .topbar-right {
     display: flex;
     align-items: center;
     gap: 15px;
+    margin-left: auto; /* Empuja a la derecha */
 }
+
+.item {
+    padding: 0;
+    border-radius: 8px;
+    margin: 0 20px 8px 20px;
+    cursor: pointer;
+    transition: 0.2s;
+    display: block; /* Asegura que sean bloques */
+    width: auto;
+    text-align: left;
+    border: 1px solid #e0e0e0;
+}
+
+.item:hover {
+    background-color: #f0f0f0;
+}
+
+.item-info {
+    display: grid;
+    grid-template-columns: 1fr auto; /* Nombre ocupa espacio disponible, fecha ancho automático */
+    align-items: center;
+    padding: 10px 15px;
+    gap: 20px; /* Espacio entre nombre y fecha */
+}
+
+/* Estilo del nombre del archivo */
+.item-name {
+    text-align: left;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Estilo de la fecha */
+.item-date {
+    text-align: right;
+    color: #666;
+    font-size: 0.9em;
+    white-space: nowrap; /* Evita que la fecha se rompa en varias líneas */
+}
+
+@media (max-width: 600px) {
+    .item-info {
+        grid-template-columns: 1fr;
+        gap: 5px;
+    }
+
+    .item-date {
+        text-align: left;
+        font-size: 0.8em;
+    }
+}
+
+.breadcrumb {
+    display: flex;
+    align-items: center;
+    padding: 10px 20px;
+}
+
+.breadcrumb-item {
+    cursor: pointer;
+    color: Black;
+}
+
+.breadcrumb-item:hover {
+    text-decoration: underline;
+}
+
+.breadcrumb-separator {
+    margin: 0 5px;
+    color: #888;
+}
+
+
+
+
+
+
 
 /* BOTONES CREAR */
 .btn-create {
@@ -53,22 +142,6 @@
 
 .btn-logout:hover {
     background-color: #f5f5f5;
-}
-
-.container {
-    padding: 20px;
-}
-
-.item {
-    padding: 10px;
-    border-radius: 8px;
-    margin-bottom: 8px;
-    cursor: pointer;
-    transition: 0.2s;
-}
-
-.item:hover {
-    background-color: #f0f0f0;
 }
 
 .modal-overlay {

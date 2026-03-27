@@ -14,8 +14,7 @@ function App() {
         <Routes>
           <Route path="/register" element={<Registro />} />
             <Route path="/login" element={<Login />} />
-            <Route path="/usuario/:usuario_id/principal" element={<Principal />} />
-            <Route path="/usuario/:usuario_id/carpeta/:carpeta_id" element={<Carpeta />} />
+            <Route path="/usuario/:usuario_id/carpeta/:carpeta_id" element={<Principal />} />
             <Route path="/usuario/:usuario_id/documento/:documento_id" element={<Editor />} />
             <Route path="/oauth-success" element={<OAuthSuccess />} />
         </Routes>
