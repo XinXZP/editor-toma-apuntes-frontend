@@ -56,3 +56,16 @@ export const renombrarDocumento = async (usuarioId, carpetaId, documentoId, nuev
         throw error.response?.data || error.message;
     }
 };
+
+export const cambiarPathDocumento = async (usuarioId, carpetaId, documentoId, nuevoPadreId) => {
+    try {
+        await axios.put(`${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+documentoId+`?nuevoPadreId=`+nuevoPadreId, null, {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json"
+            }
+        });
+    } catch (error) {
+        throw error.response?.data || error.message;
+    }
+};

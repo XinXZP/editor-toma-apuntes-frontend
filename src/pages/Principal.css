@@ -265,3 +265,43 @@
 .btn-confirm-nombreCarDoc:hover {
     background: #45a049;
 }
+
+
+
+{/*style del menú que se abre al hacer clic derecho sobre una carpeta o doc*/}
+.menu-contextual {
+    position: absolute;
+    background: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.15);
+    padding: 5px 0;
+    min-width: 160px;
+    z-index: 1000;
+}
+
+.menu-item {
+    padding: 10px 16px;
+    font-size: 14px;
+    color: #333;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+/* Hover efecto */
+.menu-item:hover {
+    background-color: #f5f5f5;
+}
+
+/* Separador opcional */
+.menu-item + .menu-item {
+    border-top: 1px solid #eee;
+}
+
+/* Variante para acciones peligrosas */
+.menu-item.danger {
+    color: #d32f2f;
+}
+
+.menu-item.danger:hover {
+    background-color: #fdecea;
+}

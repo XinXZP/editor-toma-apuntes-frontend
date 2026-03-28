@@ -1,8 +1,15 @@
 import {useNavigate} from "react-router-dom";
 import React, {useEffect, useState} from "react";
 import "./Principal.css";
-import {crearCarpeta, eliminarCarpeta, obtenerCarpetas, renombrarCarpeta} from "../services/carpetaService.jsx";
 import {
+    cambiarPathCarpeta,
+    crearCarpeta,
+    eliminarCarpeta,
+    obtenerCarpetas,
+    renombrarCarpeta
+} from "../services/carpetaService.jsx";
+import {
+    cambiarPathDocumento,
     crearDocumento,
     eliminarDocumento,
     obtenerDocumentos,
@@ -36,6 +43,9 @@ export default function Principal() {
     const [showRenombrarModal, setShowRenombrarModal] = useState(false);
     const [itemARenombrar, setItemARenombrar] = useState(null);
     const [nuevoTitulo, setNuevoTitulo] = useState("");
+
+    //para cambiar el path de un elemento
+    const [dragItem, setDragItem] = useState(null);
 
     //se usa para comprobar si después de acceder al sistema y token es invalidado, por tanto se tiene que cerrar sesión
     useEffect(() => {
@@ -207,6 +217,36 @@ export default function Principal() {
     }, []);
 
 
+    //Arrastrar un elemento
+    const handleDrop = async (nuevoPadreId) => {
+        if (!dragItem) return;
+
+        try {
+            if (dragItem.tipo === "carpeta") {
+                await cambiarPathCarpeta(usuarioId, dragItem.id, nuevoPadreId);
+            }
+            else {
+                await cambiarPathDocumento(usuarioId, dragItem.elementoPadreId, dragItem.id, nuevoPadreId);
+            }
+
+            const id = carpetaActual?.id || 0;
+
+            const nuevasCarpetas = await obtenerCarpetas(usuarioId, `${id}`);
+            const nuevosDocs = await obtenerDocumentos(usuarioId, `${id}`);
+
+            setCarpetas(nuevasCarpetas);
+            setDocumentos(nuevosDocs);
+
+            setDragItem(null);
+
+        } catch (error) {
+            console.error(error);
+        }
+
+        setDragItem(null);
+    };
+
+
 
 
 
@@ -273,13 +313,6 @@ export default function Principal() {
                         </div>
                     </div>
                 </div>
-            )}
-
-            {/*si no hay ningún elemento creado*/}
-            {carpetas.length === 0 && documentos.length === 0 && (
-                <p className="text-center text-gray-500 mt-8">
-                    No hay ningún elemento creado
-                </p>
             )}
 
             {/*MODAL CREAR CARPETA*/}
@@ -364,6 +397,8 @@ export default function Principal() {
                         <span
                             className="breadcrumb-item"
                             onClick={() => navegarABreadcrumb(index)}
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={() => handleDrop(carpeta.id)}
                         >
                             {carpeta.titulo}
                         </span>
@@ -371,11 +406,24 @@ export default function Principal() {
                 ))}
             </div>
 
+            {/*si no hay ningún elemento creado*/}
+            {carpetas.length === 0 && documentos.length === 0 && (
+                <p className="text-center text-gray-500 mt-8">
+                    No hay ningún elemento creado
+                </p>
+            )}
+
             {/* CARPETAS */}
             {carpetas.map(carpeta => (
                 <div
                     key={carpeta.id}
                     className="item carpeta"
+                    draggable
+                    onDragStart={() =>
+                        setDragItem({ id: carpeta.id, tipo: "carpeta" })
+                    }
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => handleDrop(carpeta.id)}
                     onClick={() => entrarEnCarpeta(carpeta)}
                     onContextMenu={(e) => {
                         e.preventDefault();
@@ -400,6 +448,10 @@ export default function Principal() {
                 <div
                     key={doc.id}
                     className="item documento"
+                    draggable
+                    onDragStart={() =>
+                        setDragItem({ id: doc.id, tipo: "documento" })
+                    }
                     onClick={() => navigate(`/usuario/${usuarioId}/documento/${doc.id}`)}
                     onContextMenu={(e) => {
                         e.preventDefault();
