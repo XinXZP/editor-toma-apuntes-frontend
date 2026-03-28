@@ -1,8 +1,13 @@
 import {useNavigate} from "react-router-dom";
 import React, {useEffect, useState} from "react";
 import "./Principal.css";
-import {crearCarpeta, eliminarCarpeta, obtenerCarpetas} from "../services/carpetaService.jsx";
-import {crearDocumento, eliminarDocumento, obtenerDocumentos} from "../services/documentoService.jsx";
+import {crearCarpeta, eliminarCarpeta, obtenerCarpetas, renombrarCarpeta} from "../services/carpetaService.jsx";
+import {
+    crearDocumento,
+    eliminarDocumento,
+    obtenerDocumentos,
+    renombrarDocumento
+} from "../services/documentoService.jsx";
 
 export default function Principal() {
 
@@ -22,10 +27,15 @@ export default function Principal() {
     const [carpetaActual, setCarpetaActual] = useState(null);
     const [ruta, setRuta] = useState([]);
 
-    //para controlar "modificar nombre" o "eliminar" una carpeta o doc
+    //para controlar eliminar una carpeta o doc
     const [menuContextual, setMenuContextual] = useState(null);
     const [showEliminarModal, setShowEliminarModal] = useState(false);
     const [itemAEliminar, setItemAEliminar] = useState(null);
+
+    //para renombrar una carpeta o doc
+    const [showRenombrarModal, setShowRenombrarModal] = useState(false);
+    const [itemARenombrar, setItemARenombrar] = useState(null);
+    const [nuevoTitulo, setNuevoTitulo] = useState("");
 
     //se usa para comprobar si después de acceder al sistema y token es invalidado, por tanto se tiene que cerrar sesión
     useEffect(() => {
@@ -159,6 +169,34 @@ export default function Principal() {
             console.error(error);
         }
     };
+
+    //renombrar
+    const handleRenombrar = async () => {
+        if (!itemARenombrar || nuevoTitulo.trim() === "") return;
+        try {
+            const { item, tipo } = itemARenombrar;
+
+            if (tipo === "carpeta") {
+                await renombrarCarpeta(usuarioId, item.id, nuevoTitulo);
+            } else {
+                await renombrarDocumento(usuarioId, item.elementoPadreId, item.id, nuevoTitulo);
+            }
+
+            const id = carpetaActual?.id || 0;
+
+            const nuevasCarpetas = await obtenerCarpetas(usuarioId, `${id}`);
+            const nuevosDocs = await obtenerDocumentos(usuarioId, `${id}`);
+
+            setCarpetas(nuevasCarpetas);
+            setDocumentos(nuevosDocs);
+
+            setShowRenombrarModal(false);
+            setItemARenombrar(null);
+            setNuevoTitulo("");
+        } catch (error) {
+            console.error("Error renombrando:", error);
+        }
+    };
     //Cerrar menú de clic derecho al hacer click fuera
     useEffect(() => {
         const handleClick = () => setMenuContextual(null);
@@ -167,6 +205,8 @@ export default function Principal() {
 
         return () => window.removeEventListener("click", handleClick);
     }, []);
+
+
 
 
 
@@ -233,6 +273,13 @@ export default function Principal() {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {/*si no hay ningún elemento creado*/}
+            {carpetas.length === 0 && documentos.length === 0 && (
+                <p className="text-center text-gray-500 mt-8">
+                    No hay ningún elemento creado
+                </p>
             )}
 
             {/*MODAL CREAR CARPETA*/}
@@ -372,6 +419,7 @@ export default function Principal() {
                 </div>
             ))}
 
+                {/*menú de clic derecho*/}
             {menuContextual && (
                 <div
                     className="menu-contextual"
@@ -380,19 +428,30 @@ export default function Principal() {
                         left: menuContextual.x
                     }}
                 >
-                    <div
-                        className="menu-item"
-                        onClick={() => {
-                            setItemAEliminar(menuContextual);
-                            setShowEliminarModal(true);
-                            setMenuContextual(null);
-                        }}
-                    >
-                        Eliminar
-                    </div>
+                <div
+                    className="menu-item"
+                    onClick={() => {
+                        setItemARenombrar(menuContextual); // Nuevo estado
+                        setShowRenombrarModal(true);
+                        setMenuContextual(null);
+                    }}
+                >
+                    Renombrar
+                </div>
+                <div
+                    className="menu-item"
+                    onClick={() => {
+                        setItemAEliminar(menuContextual);
+                        setShowEliminarModal(true);
+                        setMenuContextual(null);
+                    }}
+                >
+                    Eliminar
+                </div>
                 </div>
             )}
 
+                {/*ventanilla de confimación de eliminar*/}
             {showEliminarModal && (
                 <div className="modal-overlay">
                     <div className="modal">
@@ -420,7 +479,38 @@ export default function Principal() {
                     </div>
                 </div>
             )}
+                {/*ventanilla para renombrar*/}
+            {showRenombrarModal && itemARenombrar && (
+                <div className="modal-overlay">
+                    <div className="modal">
+                        <h3>Renombrar {itemARenombrar.tipo}</h3>
 
+                        <input
+                            type="text"
+                            value={nuevoTitulo}
+                            placeholder="Nuevo nombre"
+                            className="nombre-input"
+                            onChange={(e) => setNuevoTitulo(e.target.value)}
+                        />
+
+                        <div className="modal-buttons">
+                            <button
+                                className="btn-cancel"
+                                onClick={() => setShowRenombrarModal(false)}
+                            >
+                                Cancelar
+                            </button>
+
+                            <button
+                                className="btn-confirm-nombreCarDoc"
+                                onClick={handleRenombrar}
+                            >
+                                Guardar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
         </div>
     );

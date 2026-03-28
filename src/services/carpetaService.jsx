@@ -45,3 +45,17 @@ export const eliminarCarpeta = async (usuarioId, carpetaId) => {
         throw error.response?.data || error.message;
     }
 };
+
+export const renombrarCarpeta = async (usuarioId, carpetaId, nuevoTitulo) => {
+    try {
+        await axios.put(`${API_URL}`+usuarioId+`/carpeta/`+carpetaId+`?nuevoTitulo=`+nuevoTitulo,null, {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json"
+            }
+        });
+
+    } catch (error) {
+        throw error.response?.data || error.message;
+    }
+};

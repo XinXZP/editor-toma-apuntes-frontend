@@ -43,3 +43,16 @@ export const eliminarDocumento = async (usuarioId, carpetaId, documentoId) => {
         throw error.response?.data || error.message;
     }
 };
+
+export const renombrarDocumento = async (usuarioId, carpetaId, documentoId, nuevoTitulo) => {
+    try {
+        await axios.put(`${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+documentoId+`?nuevoTitulo=`+nuevoTitulo, null, {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json"
+            }
+        });
+    } catch (error) {
+        throw error.response?.data || error.message;
+    }
+};
