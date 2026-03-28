@@ -31,3 +31,17 @@ export const obtenerCarpetas = async (usuarioId, carpetaId) => {
         throw error.response?.data || error.message;
     }
 };
+
+export const eliminarCarpeta = async (usuarioId, carpetaId) => {
+    try {
+        await axios.delete(`${API_URL}`+usuarioId+`/carpeta/`+carpetaId, {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json"
+            }
+        });
+
+    } catch (error) {
+        throw error.response?.data || error.message;
+    }
+};

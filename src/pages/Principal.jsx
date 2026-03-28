@@ -1,12 +1,12 @@
 import {useNavigate} from "react-router-dom";
 import React, {useEffect, useState} from "react";
 import "./Principal.css";
-import {crearCarpeta, obtenerCarpetas} from "../services/carpetaService.jsx";
-import {crearDocumento, obtenerDocumentos} from "../services/documentoService.jsx";
+import {crearCarpeta, eliminarCarpeta, obtenerCarpetas} from "../services/carpetaService.jsx";
+import {crearDocumento, eliminarDocumento, obtenerDocumentos} from "../services/documentoService.jsx";
 
 export default function Principal() {
 
-    const usuario_nombre = localStorage.getItem("nombre");
+    const usuario_nombre = localStorage.getItem("usuario_nombre");
     const navigate = useNavigate();
     const [showLogoutModal, setShowLogoutModal] = useState(false);
     const [carpetas, setCarpetas] = useState([]);
@@ -21,6 +21,11 @@ export default function Principal() {
 
     const [carpetaActual, setCarpetaActual] = useState(null);
     const [ruta, setRuta] = useState([]);
+
+    //para controlar "modificar nombre" o "eliminar" una carpeta o doc
+    const [menuContextual, setMenuContextual] = useState(null);
+    const [showEliminarModal, setShowEliminarModal] = useState(false);
+    const [itemAEliminar, setItemAEliminar] = useState(null);
 
     //se usa para comprobar si después de acceder al sistema y token es invalidado, por tanto se tiene que cerrar sesión
     useEffect(() => {
@@ -128,6 +133,45 @@ export default function Principal() {
         navigate(`/usuario/${usuarioId}/carpeta/${carpeta.id}`);
     };
 
+    //eliminar carpeta no doc
+    const confirmarEliminar = async () => {
+        try {
+            const { item, tipo } = itemAEliminar;
+
+            if (tipo === "carpeta") {
+                await eliminarCarpeta(usuarioId, item.id);
+            } else {
+                await eliminarDocumento(usuarioId, item.elementoPadreId, item.id);
+            }
+
+            const id = carpetaActual?.id || 0;
+
+            const nuevasCarpetas = await obtenerCarpetas(usuarioId, `${id}`);
+            const nuevosDocs = await obtenerDocumentos(usuarioId, `${id}`);
+
+            setCarpetas(nuevasCarpetas);
+            setDocumentos(nuevosDocs);
+
+            setShowEliminarModal(false);
+            setItemAEliminar(null);
+
+        } catch (error) {
+            console.error(error);
+        }
+    };
+    //Cerrar menú de clic derecho al hacer click fuera
+    useEffect(() => {
+        const handleClick = () => setMenuContextual(null);
+
+        window.addEventListener("click", handleClick);
+
+        return () => window.removeEventListener("click", handleClick);
+    }, []);
+
+
+
+
+
     return (
         <div className="container-fluid">
 
@@ -201,6 +245,7 @@ export default function Principal() {
                             type="text"
                             placeholder="Nombre de la carpeta"
                             value={tituloCarpeta}
+                            className="nombre-input"
                             onChange={(e) => setTituloCarpeta(e.target.value)}
                         />
 
@@ -213,7 +258,7 @@ export default function Principal() {
                             </button>
 
                             <button
-                                className="btn-confirm"
+                                className="btn-confirm-nombreCarDoc"
                                 onClick={handleCrearCarpeta}
                             >
                                 Crear
@@ -233,6 +278,7 @@ export default function Principal() {
                             type="text"
                             placeholder="Nombre del documento"
                             value={tituloDocumento}
+                            className="nombre-input"
                             onChange={(e) => setTituloDocumento(e.target.value)}
                         />
 
@@ -245,7 +291,7 @@ export default function Principal() {
                             </button>
 
                             <button
-                                className="btn-confirm"
+                                className="btn-confirm-nombreCarDoc"
                                 onClick={handleCrearDocumento}
                             >
                                 Crear
@@ -284,6 +330,16 @@ export default function Principal() {
                     key={carpeta.id}
                     className="item carpeta"
                     onClick={() => entrarEnCarpeta(carpeta)}
+                    onContextMenu={(e) => {
+                        e.preventDefault();
+
+                        setMenuContextual({
+                            x: e.pageX,
+                            y: e.pageY,
+                            item: carpeta,
+                            tipo: "carpeta"
+                        });
+                    }}
                 >
                     <div className="item-info">
                         <span className="item-name">📁 {carpeta.titulo}</span>
@@ -298,6 +354,16 @@ export default function Principal() {
                     key={doc.id}
                     className="item documento"
                     onClick={() => navigate(`/usuario/${usuarioId}/documento/${doc.id}`)}
+                    onContextMenu={(e) => {
+                        e.preventDefault();
+
+                        setMenuContextual({
+                            x: e.pageX,
+                            y: e.pageY,
+                            item: doc,
+                            tipo: "documento"
+                        });
+                    }}
                 >
                     <div className="item-info">
                         <span className="item-name">📄 {doc.titulo}</span>
@@ -305,6 +371,55 @@ export default function Principal() {
                     </div>
                 </div>
             ))}
+
+            {menuContextual && (
+                <div
+                    className="menu-contextual"
+                    style={{
+                        top: menuContextual.y,
+                        left: menuContextual.x
+                    }}
+                >
+                    <div
+                        className="menu-item"
+                        onClick={() => {
+                            setItemAEliminar(menuContextual);
+                            setShowEliminarModal(true);
+                            setMenuContextual(null);
+                        }}
+                    >
+                        Eliminar
+                    </div>
+                </div>
+            )}
+
+            {showEliminarModal && (
+                <div className="modal-overlay">
+                    <div className="modal">
+                        <p>
+                            <strong>Eliminar</strong><br />
+                            ¿Seguro que quieres eliminar{" "}
+                            <b>{itemAEliminar?.item?.titulo}</b>?
+                        </p>
+
+                        <div className="modal-buttons">
+                            <button
+                                className="btn-cancel"
+                                onClick={() => setShowEliminarModal(false)}
+                            >
+                                Cancelar
+                            </button>
+
+                            <button
+                                className="btn-confirm"
+                                onClick={confirmarEliminar}
+                            >
+                                Eliminar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
         </div>
         </div>

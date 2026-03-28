@@ -236,3 +236,32 @@
     border-radius: 8px;
     border: 1px solid #ccc;
 }
+
+.nombre-input{
+    width: 100%;              /* 🔥 ocupa todo el ancho disponible */
+    box-sizing: border-box;   /* incluye padding en el ancho */
+
+    padding: 10px;
+    margin: 20px 0;           /* margen solo arriba y abajo */
+
+    border-radius: 8px;
+    border: 1px solid #ccc;
+
+    font-size: 14px;
+}
+
+.btn-confirm-nombreCarDoc{
+    flex: 1;
+    padding: 10px;
+    border-radius: 8px;
+    border: none;
+    background: #4CAF50;
+    color: white;
+    font-weight: 500;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.btn-confirm-nombreCarDoc:hover {
+    background: #45a049;
+}
