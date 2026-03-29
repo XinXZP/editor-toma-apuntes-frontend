@@ -31,6 +31,20 @@ export const obtenerDocumentos = async (usuarioId, carpetaId) => {
     }
 };
 
+export const obtenerDocumento = async (usuarioId, carpetaId, documentoId) => {
+    try {
+        const response = await axios.get(`${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+documentoId, {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json"
+            }
+        });
+        return response.data;
+    } catch (error) {
+        throw error.response?.data || error.message;
+    }
+};
+
 export const eliminarDocumento = async (usuarioId, carpetaId, documentoId) => {
     try {
         await axios.delete(`${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+documentoId, {
@@ -46,7 +60,7 @@ export const eliminarDocumento = async (usuarioId, carpetaId, documentoId) => {
 
 export const renombrarDocumento = async (usuarioId, carpetaId, documentoId, nuevoTitulo) => {
     try {
-        await axios.put(`${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+documentoId+`?nuevoTitulo=`+nuevoTitulo, null, {
+        await axios.put(`${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+documentoId, {nuevoTitulo}, {
             headers: {
                 Authorization: `Bearer ${token}`,
                 "Content-Type": "application/json"
@@ -59,7 +73,20 @@ export const renombrarDocumento = async (usuarioId, carpetaId, documentoId, nuev
 
 export const cambiarPathDocumento = async (usuarioId, carpetaId, documentoId, nuevoPadreId) => {
     try {
-        await axios.put(`${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+documentoId+`?nuevoPadreId=`+nuevoPadreId, null, {
+        await axios.put(`${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+documentoId, {nuevoPadreId}, {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json"
+            }
+        });
+    } catch (error) {
+        throw error.response?.data || error.message;
+    }
+};
+
+export const guardarDocumento = async (usuarioId, carpetaId, documentoId, nuevoContenido) => {
+    try {
+        await axios.put(`${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+documentoId, {nuevoContenido}, {
             headers: {
                 Authorization: `Bearer ${token}`,
                 "Content-Type": "application/json"

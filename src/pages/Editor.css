@@ -1,0 +1,19 @@
+.editor-container {
+    max-width: 800px;
+    margin: auto;
+}
+
+.toolbar {
+    margin-bottom: 10px;
+}
+
+.toolbar button {
+    margin-right: 5px;
+}
+
+.ProseMirror {
+    border: 1px solid #ccc;
+    padding: 10px;
+    min-height: 300px;
+    border-radius: 8px;
+}
