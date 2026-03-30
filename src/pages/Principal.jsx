@@ -452,7 +452,7 @@ export default function Principal() {
                     onDragStart={() =>
                         setDragItem({ id: doc.id, tipo: "documento" })
                     }
-                    onClick={() => navigate(`/usuario/${usuarioId}/carpeta/${doc.elementoPadreId}/documento/${doc.id}`)}
+                    onClick={() => window.open(`/usuario/${usuarioId}/carpeta/${doc.elementoPadreId}/documento/${doc.id}`)}
                     onContextMenu={(e) => {
                         e.preventDefault();
 
