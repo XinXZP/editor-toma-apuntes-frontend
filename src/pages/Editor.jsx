@@ -14,7 +14,9 @@ import {
     AlignLeft, AlignCenter, AlignRight, AlignJustify
 } from 'lucide-react';
 
-//import { FaBold, FaItalic, FaUnderline, FaHeading, FaListUl, FaListOl, FaUndo, FaRedo } from 'react-icons/fa';
+import Highlight from '@tiptap/extension-highlight';
+import { Highlighter } from 'lucide-react';
+
 import "./Editor.css";
 import {obtenerDocumento, guardarDocumento, renombrarDocumento} from "../services/documentoService";
 
@@ -24,6 +26,7 @@ export default function Editor() {
     const [titulo, setTitulo] = useState("");
 
     const [contenidoInicial, setContenidoInicial] = useState("");
+    const [cargando, setCargando] = useState(true);
 
     // tiempo de espera para guardar automáticamente los cambios
     const saveTimeout = useRef(null);
@@ -64,8 +67,21 @@ export default function Editor() {
     //tamaño de la letra
     const [fontSize, setFontSize] = useState(16);
     const [showSizeMenu, setShowSizeMenu] = useState(false);
-
     const sizeOptions = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72];
+
+    //color fondo de letra
+    const [showColorMenu, setShowColorMenu] = useState(false);
+    const [highlightColor, setHighlightColor] = useState('#fef08a');
+    const colorOptions = [
+        { name: 'Amarillo', value: '#fef08a', class: 'bg-yellow-200' },
+        { name: 'Verde', value: '#bbf7d0', class: 'bg-green-200' },
+        { name: 'Azul', value: '#bfdbfe', class: 'bg-blue-200' },
+        { name: 'Rosa', value: '#fbcfe8', class: 'bg-pink-200' },
+        { name: 'Naranja', value: '#fed7aa', class: 'bg-orange-200' },
+        { name: 'Púrpura', value: '#e9d5ff', class: 'bg-purple-200' },
+        { name: 'Gris', value: '#e5e7eb', class: 'bg-gray-200' },
+        { name: 'Rojo', value: '#fecaca', class: 'bg-red-200' },
+    ];
 
 
     const editor = useEditor({
@@ -74,7 +90,11 @@ export default function Editor() {
             TextAlign.configure({
                 types: ['heading', 'paragraph'],
                 defaultAlignment: 'left',
-            })],
+            }),
+            Highlight.configure({
+                multicolor: true, // Permite múltiples colores
+            }),
+        ],
         content: contenidoInicial,
         onUpdate: ({ editor }) => {
             if (saveTimeout.current) {
@@ -97,12 +117,15 @@ export default function Editor() {
     // cargar documento
     useEffect(() => {
         const fetchDocumento = async () => {
+            setCargando(true); // ✅ Empezamos a cargar
             try {
                 const data = await obtenerDocumento(usuarioId, carpeta_id, documento_id);
                 setTitulo(data.titulo);
-                setContenidoInicial(data.contenido);
+                setContenidoInicial(data.contenido || ""); // ✅ Vacío es válido
             } catch (error) {
                 console.error(error);
+            } finally {
+                setCargando(false); // ✅ Terminamos de cargar SIEMPRE
             }
         };
 
@@ -171,12 +194,26 @@ export default function Editor() {
         handleSizeChange(prevSize);
     };
 
+    //color de fondo
+    const applyHighlight = (color) => {
+        setHighlightColor(color);
+        editor.chain().focus().toggleHighlight({ color }).run();
+        setShowColorMenu(false);
+    };
 
 
 
 
 
-    if (!contenidoInicial) return <p>Cargando documento...</p>;
+
+
+
+
+
+
+    if (cargando) {
+        return <p>Cargando documento...</p>;
+    }
 
     return (
         <div className="editor-container">
@@ -377,6 +414,52 @@ export default function Editor() {
                         >
                             <Underline size={18} />
                         </button>
+                    </div>
+
+                    <div className="toolbar-divider"></div>
+
+                    <div className="toolbar-grupo highlight-grupo">
+                        <button
+                            onClick={() => editor.chain().focus().toggleHighlight({ color: highlightColor }).run()}
+                            className={`toolbar-btn ${editor?.isActive('highlight') ? 'active' : ''}`}
+                            title="Resaltar texto"
+                        >
+                            <Highlighter size={18} color={highlightColor} />
+                        </button>
+
+                        <button
+                            className="toolbar-btn color-dropdown-btn"
+                            onClick={() => setShowColorMenu(!showColorMenu)}
+                            title="Elegir color de resaltado"
+                        >
+                            <ChevronDown size={14} />
+                        </button>
+
+                        {showColorMenu && (
+                            <div className="color-menu">
+                                {colorOptions.map((color) => (
+                                    <button
+                                        key={color.value}
+                                        className={`color-option ${highlightColor === color.value ? 'active' : ''}`}
+                                        onClick={() => applyHighlight(color.value)}
+                                        title={color.name}
+                                    >
+                    <span
+                        className="color-swatch"
+                        style={{ backgroundColor: color.value }}
+                    />
+                                    </button>
+                                ))}
+                                <div className="color-divider"></div>
+                                <input
+                                    type="color"
+                                    value={highlightColor}
+                                    onChange={(e) => applyHighlight(e.target.value)}
+                                    className="color-picker-native"
+                                    title="Color personalizado"
+                                />
+                            </div>
+                        )}
                     </div>
 
                     <div className="toolbar-divider"></div>

@@ -47,6 +47,10 @@ export default function Principal() {
     //para cambiar el path de un elemento
     const [dragItem, setDragItem] = useState(null);
 
+    //buscador
+    const [searchTerm, setSearchTerm] = useState("");
+
+
     //se usa para comprobar si después de acceder al sistema y token es invalidado, por tanto se tiene que cerrar sesión
     useEffect(() => {
         const token = localStorage.getItem("token");
@@ -132,7 +136,7 @@ export default function Principal() {
     const entrarEnCarpeta = (carpeta) => {
         setRuta(prev => [...prev, carpeta]);
         setCarpetaActual(carpeta);
-
+        setSearchTerm("");
         navigate(`/usuario/${usuarioId}/carpeta/${carpeta.id}`);
     };
 
@@ -246,6 +250,21 @@ export default function Principal() {
         setDragItem(null);
     };
 
+    //buscador
+    // Filtrar carpetas y documentos según el término de búsqueda
+    const carpetasFiltradas = searchTerm
+        ? carpetas.filter(carpeta =>
+            carpeta.titulo.toLowerCase().includes(searchTerm.toLowerCase())
+        )
+        : carpetas;
+
+    const documentosFiltrados = searchTerm
+        ? documentos.filter(doc =>
+            doc.titulo.toLowerCase().includes(searchTerm.toLowerCase())
+        )
+        : documentos;
+
+
 
 
 
@@ -273,6 +292,27 @@ export default function Principal() {
                     >
                         + Documento
                     </button>
+                </div>
+                {/* BUSCADOR */}
+                <div className="topbar-center">
+                    <div className="search-container">
+                        <span className="search-icon">🔍</span>
+                        <input
+                            type="text"
+                            className="search-input"
+                            placeholder="Buscar carpetas o documentos..."
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                        />
+                        {searchTerm && (
+                            <button
+                                className="search-clear"
+                                onClick={() => setSearchTerm("")}
+                            >
+                                ✕
+                            </button>
+                        )}
+                    </div>
                 </div>
                 {/* DERECHA */}
                 <div className="topbar-right">
@@ -406,15 +446,38 @@ export default function Principal() {
                 ))}
             </div>
 
+            {/* RESULTADOS DE BÚSQUEDA */}
+            {searchTerm && (
+                <div className="search-results-info">
+                <span>
+                    Resultados para "<strong>{searchTerm}</strong>" —
+                    {carpetasFiltradas.length} carpetas, {documentosFiltrados.length} documentos
+                </span>
+                    <button
+                        className="clear-search-btn"
+                        onClick={() => setSearchTerm("")}
+                    >
+                        Limpiar búsqueda
+                    </button>
+                </div>
+            )}
+
             {/*si no hay ningún elemento creado*/}
-            {carpetas.length === 0 && documentos.length === 0 && (
+            {!searchTerm && carpetas.length === 0 && documentos.length === 0 && (
                 <p className="text-center text-gray-500 mt-8">
                     No hay ningún elemento creado
                 </p>
             )}
 
-            {/* CARPETAS */}
-            {carpetas.map(carpeta => (
+            {/* MENSAJE: NO HAY RESULTADOS */}
+            {searchTerm && carpetasFiltradas.length === 0 && documentosFiltrados.length === 0 && (
+                <p className="text-center text-gray-500 mt-8">
+                    No se encontraron resultados para "<strong>{searchTerm}</strong>"
+                </p>
+            )}
+
+            {/* CARPETAS FILTRADAS */}
+            {carpetasFiltradas.map(carpeta => (
                 <div
                     key={carpeta.id}
                     className="item carpeta"
@@ -443,8 +506,8 @@ export default function Principal() {
                 </div>
             ))}
 
-            {/* DOCUMENTOS */}
-            {documentos.map(doc => (
+            {/* DOCUMENTOS FILTRADOS */}
+            {documentosFiltrados.map(doc => (
                 <div
                     key={doc.id}
                     className="item documento"
@@ -452,7 +515,9 @@ export default function Principal() {
                     onDragStart={() =>
                         setDragItem({ id: doc.id, tipo: "documento" })
                     }
-                    onClick={() => window.open(`/usuario/${usuarioId}/carpeta/${doc.elementoPadreId}/documento/${doc.id}`)}
+                    onClick={() => {
+                        setSearchTerm("");
+                        window.open(`/usuario/${usuarioId}/carpeta/${doc.elementoPadreId}/documento/${doc.id}`)}}
                     onContextMenu={(e) => {
                         e.preventDefault();
 
@@ -471,7 +536,7 @@ export default function Principal() {
                 </div>
             ))}
 
-                {/*menú de clic derecho*/}
+            {/*menú de clic derecho*/}
             {menuContextual && (
                 <div
                     className="menu-contextual"
@@ -503,7 +568,7 @@ export default function Principal() {
                 </div>
             )}
 
-                {/*ventanilla de confimación de eliminar*/}
+            {/*ventanilla de confimación de eliminar*/}
             {showEliminarModal && (
                 <div className="modal-overlay">
                     <div className="modal">
@@ -531,7 +596,7 @@ export default function Principal() {
                     </div>
                 </div>
             )}
-                {/*ventanilla para renombrar*/}
+            {/*ventanilla para renombrar*/}
             {showRenombrarModal && itemARenombrar && (
                 <div className="modal-overlay">
                     <div className="modal">
