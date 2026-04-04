@@ -834,3 +834,64 @@ body {
     border-radius: 2px;
     padding: 2px 0;
 }
+
+
+
+
+
+
+
+
+.error-underline {
+    text-decoration: underline wavy #ef4444 !important;
+    text-decoration-thickness: 2px !important;
+    cursor: help;
+}
+
+.error-underline:hover {
+    background-color: rgba(239, 68, 68, 0.1);
+}
+
+.spellcheck-panel {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    width: 280px;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.15);
+    padding: 16px;
+    z-index: 100;
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.spellcheck-panel h4 {
+    margin: 0 0 12px 0;
+    font-size: 14px;
+}
+
+.error-word {
+    color: #ef4444;
+    font-weight: 600;
+}
+
+.sugerencias {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.sugerencias button {
+    padding: 4px 10px;
+    border: 1px solid #e5e7eb;
+    border-radius: 4px;
+    background: white;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.sugerencias button:hover {
+    background: #3b82f6;
+    color: white;
+}

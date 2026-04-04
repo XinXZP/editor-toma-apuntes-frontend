@@ -1,4 +1,4 @@
-import { useEditor, EditorContent } from "@tiptap/react";
+import {useEditor, EditorContent, Extension} from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import TextAlign from '@tiptap/extension-text-align';
 import {useEffect, useRef, useState} from "react";
@@ -11,11 +11,13 @@ import {
     ZoomIn, ZoomOut, ChevronDown,
     Type, Check,
     Minus, Plus,
-    AlignLeft, AlignCenter, AlignRight, AlignJustify
+    AlignLeft, AlignCenter, AlignRight, AlignJustify,
+    Highlighter,
 } from 'lucide-react';
 
 import Highlight from '@tiptap/extension-highlight';
-import { Highlighter } from 'lucide-react';
+import { Decoration, DecorationSet } from 'prosemirror-view';
+import { Plugin, PluginKey } from 'prosemirror-state';
 
 import "./Editor.css";
 import {obtenerDocumento, guardarDocumento, renombrarDocumento} from "../services/documentoService";
@@ -83,6 +85,79 @@ export default function Editor() {
         { name: 'Rojo', value: '#fecaca', class: 'bg-red-200' },
     ];
 
+    //errores de corrector
+    const [errores, setErrores] = useState([]);
+    const spellTimeout = useRef(null);
+
+    const SpellcheckExtension = Extension.create({
+        name: 'spellcheck',
+
+        addStorage() {
+            return {
+                errors: []
+            }
+        },
+
+        addProseMirrorPlugins() {
+            const key = new PluginKey('spellcheck');
+
+            return [
+                new Plugin({
+                    key,
+                    state: {
+                        init() {
+                            return DecorationSet.empty;
+                        },
+                        apply(tr, decorationSet) {
+                            // Mapear decoraciones existentes a nuevas posiciones
+                            decorationSet = decorationSet.map(tr.mapping, tr.doc);
+
+                            // Si no hay cambios en el documento, mantener decoraciones
+                            if (!tr.docChanged) {
+                                return decorationSet;
+                            }
+
+                            // Obtener errores del storage
+                            const errors = tr.getMeta('spellcheck-errors') || [];
+
+                            console.log('Plugin apply - errors recibidos:', errors);
+                            console.log('Plugin apply - docChanged:', tr.docChanged);
+
+                            if (!errors) {
+                                return decorationSet;
+                            }
+
+                            if (errors.length === 0) {
+                                console.log('Plugin: sin errores, retornando empty');
+                                return DecorationSet.empty;
+                            }
+
+                            // Crear nuevas decoraciones
+                            const decorations = errors.map(err => {
+                                console.log(`Creando decoración ${idx}: from=${err.from}, to=${err.to}`);
+                                return Decoration.inline(err.from, err.to, {
+                                    class: 'error-underline',
+                                    title: 'Error ortográfico'
+                                });
+                            });
+
+                            const newSet = DecorationSet.create(tr.doc, decorations);
+                            console.log('Plugin: DecorationSet creado con', decorations.length, 'decoraciones');
+                            return newSet;
+                        }
+                    },
+                    props: {
+                        decorations(state) {
+                            const pluginState = this.getState(state);
+                            console.log('Plugin props.decorations:', pluginState);
+                            return pluginState;
+                        }
+                    }
+                })
+            ];
+        }
+    });
+
 
     const editor = useEditor({
         extensions: [
@@ -94,9 +169,15 @@ export default function Editor() {
             Highlight.configure({
                 multicolor: true, // Permite múltiples colores
             }),
+            SpellcheckExtension,
         ],
         content: contenidoInicial,
         onUpdate: ({ editor }) => {
+            const text = editor.getText()
+                .replace(/\s+/g, ' ')   // quitar espacios raros
+                .trim();
+
+            //guardar automático
             if (saveTimeout.current) {
                 clearTimeout(saveTimeout.current);
             }
@@ -110,8 +191,37 @@ export default function Editor() {
                 } finally {
                     setGuardando(false);
                 }
-            }, 1000); // 1 segundo sin escribir
-        }
+            }, 1000);
+
+
+            if (spellTimeout.current) clearTimeout(spellTimeout.current);
+
+            spellTimeout.current = setTimeout(async () => {
+                const matches = await checkSpelling(text);
+                const erroresFormateados = matches.map(err => ({
+                    from: err.offset,
+                    to: err.offset + err.length,
+                    suggestions: err.replacements || []
+                }));
+                /*const textPlano = editor.getText();
+
+                erroresFormateados.forEach(err => {
+                    const palabra = textPlano.substring(err.from, err.to);
+                    console.log("Error:", palabra);
+                });
+                console.log("errores formateados: ", erroresFormateados);*/
+                setErrores(erroresFormateados);
+                editor.storage.spellcheck.errors = erroresFormateados;
+                const tr = editor.state.tr;
+                tr.setMeta('spellcheck-errors', erroresFormateados);
+                editor.view.dispatch(editor.state.tr);
+            }, 3000);
+        },
+        /*editorProps: {
+            attributes: {
+                spellcheck: "true",
+            },
+        },*/
     });
 
     // cargar documento
@@ -200,6 +310,84 @@ export default function Editor() {
         editor.chain().focus().toggleHighlight({ color }).run();
         setShowColorMenu(false);
     };
+
+    //Corrector
+    // Llama a LanguageTool
+    const checkSpelling = async (text) => {
+        try {
+            const MAX_LENGTH = 5000; // 🔥 importante
+
+            const safeText = text.substring(0, MAX_LENGTH);
+
+            console.log("saveText: "+safeText);
+
+            const res = await fetch("https://api.languagetool.org/v2/check", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+                body: new URLSearchParams({
+                    text: safeText,
+                    language: "es",
+                }),
+            });
+
+            // 🔥 comprobar si la respuesta es válida
+            const contentType = res.headers.get("content-type");
+
+            if (!contentType || !contentType.includes("application/json")) {
+                const errorText = await res.text();
+                console.error("Respuesta NO JSON:", errorText);
+                return [];
+            }
+
+            const data = await res.json();
+            console.log(data.matches);
+            return data.matches;
+
+        } catch (error) {
+            console.error("Error en LanguageTool:", error);
+            return [];
+        }
+    };
+
+    useEffect(() => {
+        if (!editor || !errores.length) return;
+
+        // Enviar errores al plugin mediante transaction metadata
+        const tr = editor.state.tr;
+        tr.setMeta('spellcheck-errors', errores);
+        editor.view.dispatch(tr);
+
+    }, [errores, editor]);
+
+    //subrayar errores
+    /*useEffect(() => {
+        if (!editor) return;
+
+        const el = document.querySelector('.editor-content');
+        if (!el) return;
+
+        const text = editor.getText();
+
+        let newHTML = editor.getHTML();
+
+        errores.forEach(err => {
+            const palabra = text.substring(err.from, err.to);
+
+            if (!palabra) return;
+
+            const regex = new RegExp(`\\b${palabra}\\b`);
+
+            newHTML = newHTML.replace(
+                regex,
+                `<span class="error-underline">${palabra}</span>`
+            );
+        });
+
+        editor.commands.setContent(newHTML, false);
+
+    }, [errores]);*/
 
 
 
@@ -444,10 +632,10 @@ export default function Editor() {
                                         onClick={() => applyHighlight(color.value)}
                                         title={color.name}
                                     >
-                    <span
-                        className="color-swatch"
-                        style={{ backgroundColor: color.value }}
-                    />
+                                        <span
+                                            className="color-swatch"
+                                            style={{ backgroundColor: color.value }}
+                                        />
                                     </button>
                                 ))}
                                 <div className="color-divider"></div>
@@ -538,6 +726,8 @@ export default function Editor() {
                             <AlignJustify size={18} />
                         </button>
                     </div>
+
+                    <div className="toolbar-divider"></div>
                 </div>
             </div>
 
@@ -545,6 +735,42 @@ export default function Editor() {
             <div className="editor-content-wrapper">
                 <EditorContent editor={editor} className="editor-content"/>
             </div>
+            {errores.length > 0 && (
+                <div className="spellcheck-panel">
+                    <h4>Errores encontrados ({errores.length})</h4>
+                    <ul>
+                        {errores.slice(0, 5).map((err, idx) => {
+                            const palabra = editor?.getText().substring(err.from, err.to);
+                            return (
+                                <li key={idx}>
+                                    <span className="error-word">"{palabra}"</span>
+                                    <div className="sugerencias">
+                                        {err.suggestions?.slice(0, 3).map((sug, i) => {
+                                            // ✅ CORRECCIÓN: sug puede ser string u objeto {value: string}
+                                            const suggestionText = typeof sug === 'object' ? sug.value : sug;
+
+                                            return (
+                                                <button
+                                                    key={i}
+                                                    onClick={() => {
+                                                        editor.chain()
+                                                            .focus()
+                                                            .setTextSelection({ from: err.from+1, to: err.to+1 })
+                                                            .insertContent(suggestionText)
+                                                            .run();
+                                                    }}
+                                                >
+                                                    {suggestionText}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+            )}
         </div>
     );
 }
