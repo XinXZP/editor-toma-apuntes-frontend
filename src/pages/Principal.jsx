@@ -18,12 +18,12 @@ import {
 
 export default function Principal() {
 
-    const usuario_nombre = localStorage.getItem("usuario_nombre");
+    const usuario_nombre = sessionStorage.getItem("usuario_nombre");
     const navigate = useNavigate();
     const [showLogoutModal, setShowLogoutModal] = useState(false);
     const [carpetas, setCarpetas] = useState([]);
     const [documentos, setDocumentos] = useState([]);
-    const usuarioId = localStorage.getItem("usuario_id");
+    const usuarioId = sessionStorage.getItem("usuario_id");
 
     const [showCrearCarpeta, setShowCrearCarpeta] = useState(false);
     const [showCrearDocumento, setShowCrearDocumento] = useState(false);
@@ -50,11 +50,14 @@ export default function Principal() {
     //buscador
     const [searchTerm, setSearchTerm] = useState("");
 
+    //error crear carpeta o documento
+    const [errorNombre, setErrorNombre] = useState("");
+
 
     //se usa para comprobar si después de acceder al sistema y token es invalidado, por tanto se tiene que cerrar sesión
     useEffect(() => {
-        const token = localStorage.getItem("token");
-
+        const token = sessionStorage.getItem("token");
+        //console.log(token);
         if (!token) {
             navigate("/login");
         }
@@ -82,6 +85,7 @@ export default function Principal() {
     //función de crear carpeta
     const handleCrearCarpeta = async () => {
         try {
+            setErrorNombre("");
             const carpetaNueva = {
                 usuarioId: Number(usuarioId),
                 titulo: tituloCarpeta,
@@ -97,13 +101,14 @@ export default function Principal() {
             setCarpetas(data);
 
         } catch (error) {
-            console.error(error);
+            setErrorNombre("Ya existe una carpeta con ese nombre");
         }
     };
 
     //función crear documento
     const handleCrearDocumento = async () => {
         try {
+            setErrorNombre("");
             const documentoNuevo = {
                 usuarioId: Number(usuarioId),
                 titulo: tituloDocumento,
@@ -118,7 +123,7 @@ export default function Principal() {
             setDocumentos(data);
 
         } catch (error) {
-            console.error(error);
+            setErrorNombre("Ya existe un documento con ese nombre");
         }
     };
 
@@ -271,6 +276,8 @@ export default function Principal() {
 
 
 
+
+
     return (
         <div className="container-fluid">
 
@@ -344,7 +351,7 @@ export default function Principal() {
                             <button
                                 className="btn-confirm"
                                 onClick={() => {
-                                    localStorage.clear();
+                                    sessionStorage.clear();
                                     navigate("/login");
                                 }}
                             >
@@ -366,8 +373,14 @@ export default function Principal() {
                             placeholder="Nombre de la carpeta"
                             value={tituloCarpeta}
                             className="nombre-input"
-                            onChange={(e) => setTituloCarpeta(e.target.value)}
+                            onChange={(e) => {
+                                setTituloCarpeta(e.target.value);
+                                setErrorNombre("");
+                            }}
                         />
+                        {errorNombre && (
+                            <p className="error-text">{errorNombre}</p>
+                        )}
 
                         <div className="modal-buttons">
                             <button
@@ -399,8 +412,14 @@ export default function Principal() {
                             placeholder="Nombre del documento"
                             value={tituloDocumento}
                             className="nombre-input"
-                            onChange={(e) => setTituloDocumento(e.target.value)}
+                            onChange={(e) => {
+                                setTituloDocumento(e.target.value);
+                                setErrorNombre("");
+                            }}
                         />
+                        {errorNombre && (
+                            <p className="error-text">{errorNombre}</p>
+                        )}
 
                         <div className="modal-buttons">
                             <button

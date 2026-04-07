@@ -2,14 +2,12 @@ import React, { useState } from "react";
 import "./Registro.css";
 import { loginUsuario } from "../services/usuarioService.jsx";
 import GoogleLogo from '../assets/IconoGoogle.jpg';
-import {useNavigate} from "react-router-dom";
 
 export default function Login() {
     const [nombre, setNombre] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     //const [showPassword, setShowPassword] = useState(false);
-    const navigate = useNavigate();
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -18,7 +16,7 @@ export default function Login() {
             const usuario = {nombre, email, password};
             const usuario_id = await loginUsuario(usuario);
             //alert("Usuario logueado correctamente");
-            navigate(`/usuario/${usuario_id}/carpeta/0`);
+            window.location.href = `/usuario/${usuario_id}/carpeta/0`;
         } catch (error) {
             alert("Error al loguear usuario: " + error);
         }

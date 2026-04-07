@@ -2,7 +2,7 @@ import axios from "axios";
 
 const API_URL = "http://localhost:8080/api/tfg-editor/usuario/"
 
-const token = localStorage.getItem("token");
+const token = sessionStorage.getItem("token");
 
 export const crearDocumento = async (usuarioId, carpetaId, documento) => {
     try {

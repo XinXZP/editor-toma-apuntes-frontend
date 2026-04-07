@@ -396,3 +396,10 @@
     background: #f9fafb;
     border-color: #d1d5db;
 }
+
+
+/*error crear carpeta o documento*/
+.modal .error-text {
+    color: red;
+    font-size: 0.85rem;
+}

@@ -23,7 +23,7 @@ import "./Editor.css";
 import {obtenerDocumento, guardarDocumento, renombrarDocumento} from "../services/documentoService";
 
 export default function Editor() {
-    const usuarioId = localStorage.getItem("usuario_id");
+    const usuarioId = sessionStorage.getItem("usuario_id");
     const { carpeta_id, documento_id } = useParams();
     const [titulo, setTitulo] = useState("");
 
@@ -88,6 +88,7 @@ export default function Editor() {
     //errores de corrector
     const [errores, setErrores] = useState([]);
     const spellTimeout = useRef(null);
+    const [contextMenu, setContextMenu] = useState(null);
 
     const SpellcheckExtension = Extension.create({
         name: 'spellcheck',
@@ -133,7 +134,7 @@ export default function Editor() {
                             }
 
                             // Crear nuevas decoraciones
-                            const decorations = errors.map(err => {
+                            const decorations = errors.map((err, idx) => {
                                 console.log(`Creando decoración ${idx}: from=${err.from}, to=${err.to}`);
                                 return Decoration.inline(err.from, err.to, {
                                     class: 'error-underline',
@@ -388,6 +389,50 @@ export default function Editor() {
         editor.commands.setContent(newHTML, false);
 
     }, [errores]);*/
+    useEffect(() => {
+        if (!editor) return;
+
+        const handleContextMenu = (event) => {
+            event.preventDefault();
+
+            const pos = editor.view.posAtCoords({
+                left: event.clientX,
+                top: event.clientY,
+            });
+
+            if (!pos) return;
+
+            const clickPos = pos.pos;
+
+            // Buscar si el click está dentro de un error
+            const error = errores.find(err =>
+                clickPos >= err.from && clickPos <= err.to
+            );
+
+            if (error) {
+                showContextMenu(event.clientX, event.clientY, error);
+            }
+        };
+
+        const dom = editor.view.dom;
+        dom.addEventListener("contextmenu", handleContextMenu);
+
+        return () => {
+            dom.removeEventListener("contextmenu", handleContextMenu);
+        };
+    }, [editor, errores]);
+
+    const showContextMenu = (x, y, error) => {
+        setContextMenu({
+            x,
+            y,
+            error
+        });
+    };
+
+
+
+
 
 
 
@@ -735,7 +780,7 @@ export default function Editor() {
             <div className="editor-content-wrapper">
                 <EditorContent editor={editor} className="editor-content"/>
             </div>
-            {errores.length > 0 && (
+            {/*{errores.length > 0 && (
                 <div className="spellcheck-panel">
                     <h4>Errores encontrados ({errores.length})</h4>
                     <ul>
@@ -769,6 +814,47 @@ export default function Editor() {
                             );
                         })}
                     </ul>
+                </div>
+            )} */}
+            {contextMenu && (
+                <div
+                    className="context-menu"
+                    style={{
+                        top: contextMenu.y,
+                        left: contextMenu.x,
+                        position: "fixed"
+                    }}
+                >
+                    {contextMenu.error.suggestions?.slice(0, 5).map((sug, i) => {
+                        const suggestionText =
+                            typeof sug === 'object' ? sug.value : sug;
+
+                        return (
+                            <button
+                                key={i}
+                                onClick={() => {
+                                    editor.chain()
+                                        .focus()
+                                        .setTextSelection({
+                                            from: contextMenu.error.from+1,
+                                            to: contextMenu.error.to+1
+                                        })
+                                        .insertContent(suggestionText)
+                                        .run();
+
+                                    setContextMenu(null);
+                                }}
+                            >
+                                {suggestionText}
+                            </button>
+                        );
+                    })}
+
+                    <div className="context-menu-divider"></div>
+
+                    <button onClick={() => setContextMenu(null)}>
+                        Ignorar
+                    </button>
                 </div>
             )}
         </div>

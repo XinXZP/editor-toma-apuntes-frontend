@@ -843,14 +843,44 @@ body {
 
 
 .error-underline {
-    text-decoration: underline wavy #ef4444 !important;
-    text-decoration-thickness: 2px !important;
-    cursor: help;
+    text-decoration-line: underline;
+    text-decoration-style: wavy;
+    text-decoration-color: #d93025;
 }
-
 .error-underline:hover {
     background-color: rgba(239, 68, 68, 0.1);
 }
+
+.context-menu {
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    padding: 6px 0;
+    z-index: 1000;
+    min-width: 160px;
+}
+
+.context-menu button {
+    display: block;
+    width: 100%;
+    padding: 8px 12px;
+    text-align: left;
+    border: none;
+    background: none;
+    cursor: pointer;
+}
+
+.context-menu button:hover {
+    background: #f3f4f6;
+}
+
+.context-menu-divider {
+    height: 1px;
+    background: #eee;
+    margin: 4px 0;
+}
+
 
 .spellcheck-panel {
     position: fixed;
