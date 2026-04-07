@@ -13,6 +13,7 @@ import {
     Minus, Plus,
     AlignLeft, AlignCenter, AlignRight, AlignJustify,
     Highlighter,
+    FileDown
 } from 'lucide-react';
 
 import Highlight from '@tiptap/extension-highlight';
@@ -20,7 +21,12 @@ import { Decoration, DecorationSet } from 'prosemirror-view';
 import { Plugin, PluginKey } from 'prosemirror-state';
 
 import "./Editor.css";
-import {obtenerDocumento, guardarDocumento, renombrarDocumento} from "../services/documentoService";
+import {
+    obtenerDocumento,
+    guardarDocumento,
+    renombrarDocumento,
+    obtenerDocumentoPDF
+} from "../services/documentoService";
 
 export default function Editor() {
     const usuarioId = sessionStorage.getItem("usuario_id");
@@ -430,6 +436,24 @@ export default function Editor() {
         });
     };
 
+    //exportar a PDF
+    const handleExportPDF = async () => {
+        try {
+            const response = await obtenerDocumentoPDF(usuarioId, carpeta_id, documento_id);
+            const url = window.URL.createObjectURL(response.data);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = titulo+".pdf";
+            link.click();
+            window.URL.revokeObjectURL(url);
+
+        } catch (error) {
+            console.error(error);
+            alert("No se pudo generar el PDF");
+        }
+    };
+
+
 
 
 
@@ -651,6 +675,7 @@ export default function Editor() {
 
                     <div className="toolbar-divider"></div>
 
+                    {/*color fondo de la letra*/}
                     <div className="toolbar-grupo highlight-grupo">
                         <button
                             onClick={() => editor.chain().focus().toggleHighlight({ color: highlightColor }).run()}
@@ -773,6 +798,16 @@ export default function Editor() {
                     </div>
 
                     <div className="toolbar-divider"></div>
+
+                    <div className="toolbar-grupo">
+                        <button
+                            onClick={handleExportPDF}
+                            className="toolbar-btn"
+                            title="Exportar a PDF"
+                        >
+                            <FileDown size={18} />
+                        </button>
+                    </div>
                 </div>
             </div>
 

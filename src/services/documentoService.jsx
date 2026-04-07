@@ -45,6 +45,20 @@ export const obtenerDocumento = async (usuarioId, carpetaId, documentoId) => {
     }
 };
 
+export const obtenerDocumentoPDF = async (usuarioId, carpetaId, documentoId) => {
+    try {
+        const response = await axios.get(`${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+documentoId+'/PDF', {
+            headers: {
+                Authorization: `Bearer ${token}`
+            },
+            responseType: 'blob' // <- Esto es clave
+        });
+        return response; // Devuelve todo el response, no solo response.data
+    } catch (error) {
+        throw error.response?.data || error.message;
+    }
+};
+
 export const eliminarDocumento = async (usuarioId, carpetaId, documentoId) => {
     try {
         await axios.delete(`${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+documentoId, {

@@ -536,7 +536,8 @@ export default function Principal() {
                     }
                     onClick={() => {
                         setSearchTerm("");
-                        window.open(`/usuario/${usuarioId}/carpeta/${doc.elementoPadreId}/documento/${doc.id}`)}}
+                        const carpetaId = doc.elementoPadreId ?? 0;
+                        window.open(`/usuario/${usuarioId}/carpeta/${carpetaId}/documento/${doc.id}`)}}
                     onContextMenu={(e) => {
                         e.preventDefault();
 
