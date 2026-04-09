@@ -13,7 +13,8 @@ import {
     Minus, Plus,
     AlignLeft, AlignCenter, AlignRight, AlignJustify,
     Highlighter,
-    FileDown
+    FileDown,
+    Shapes
 } from 'lucide-react';
 
 import Highlight from '@tiptap/extension-highlight';
@@ -27,6 +28,10 @@ import {
     renombrarDocumento,
     obtenerDocumentoPDF
 } from "../services/documentoService";
+//import * as tr from "y-prosemirror";
+
+import MermaidNode from '../extensions/MermaidNode';
+import MermaidInsertModal from '../components/MermaidInsertModal';
 
 export default function Editor() {
     const usuarioId = sessionStorage.getItem("usuario_id");
@@ -92,7 +97,7 @@ export default function Editor() {
     ];
 
     //errores de corrector
-    const [errores, setErrores] = useState([]);
+    /*const [errores, setErrores] = useState([]);
     const spellTimeout = useRef(null);
     const [contextMenu, setContextMenu] = useState(null);
 
@@ -100,9 +105,7 @@ export default function Editor() {
         name: 'spellcheck',
 
         addStorage() {
-            return {
-                errors: []
-            }
+            return { errors: [] }
         },
 
         addProseMirrorPlugins() {
@@ -115,55 +118,53 @@ export default function Editor() {
                         init() {
                             return DecorationSet.empty;
                         },
-                        apply(tr, decorationSet) {
-                            // Mapear decoraciones existentes a nuevas posiciones
-                            decorationSet = decorationSet.map(tr.mapping, tr.doc);
-
-                            // Si no hay cambios en el documento, mantener decoraciones
-                            if (!tr.docChanged) {
-                                return decorationSet;
-                            }
-
-                            // Obtener errores del storage
+                        apply(tr) {
                             const errors = tr.getMeta('spellcheck-errors') || [];
+                            if (!errors.length) return DecorationSet.empty;
 
-                            console.log('Plugin apply - errors recibidos:', errors);
-                            console.log('Plugin apply - docChanged:', tr.docChanged);
-
-                            if (!errors) {
-                                return decorationSet;
-                            }
-
-                            if (errors.length === 0) {
-                                console.log('Plugin: sin errores, retornando empty');
-                                return DecorationSet.empty;
-                            }
-
-                            // Crear nuevas decoraciones
-                            const decorations = errors.map((err, idx) => {
-                                console.log(`Creando decoración ${idx}: from=${err.from}, to=${err.to}`);
-                                return Decoration.inline(err.from, err.to, {
-                                    class: 'error-underline',
-                                    title: 'Error ortográfico'
-                                });
-                            });
-
-                            const newSet = DecorationSet.create(tr.doc, decorations);
-                            console.log('Plugin: DecorationSet creado con', decorations.length, 'decoraciones');
-                            return newSet;
+                            return DecorationSet.create(
+                                tr.doc,
+                                errors.map(err =>
+                                    Decoration.inline(err.from, err.to, {
+                                        class: 'error-underline',
+                                        title: 'Error ortográfico'
+                                    })
+                                )
+                            );
                         }
                     },
                     props: {
                         decorations(state) {
-                            const pluginState = this.getState(state);
-                            console.log('Plugin props.decorations:', pluginState);
-                            return pluginState;
+                            return this.getState(state);
                         }
                     }
                 })
             ];
         }
-    });
+    });*/
+
+    /*const spellcheckPlugin = new Plugin({
+        key: new PluginKey('spellcheck'),
+        props: {
+            decorations(state) {
+                const errores = window.__errores || [];
+
+                if (!errores.length) return DecorationSet.empty;
+
+                return DecorationSet.create(
+                    state.doc,
+                    errores.map(err =>
+                        Decoration.inline(err.from, err.to, {
+                            class: 'spelling-error',
+                        })
+                    )
+                );
+            }
+        }
+    });*/
+
+    //bloque de mermaid
+    const [showMermaidModal, setShowMermaidModal] = useState(false);
 
 
     const editor = useEditor({
@@ -176,13 +177,14 @@ export default function Editor() {
             Highlight.configure({
                 multicolor: true, // Permite múltiples colores
             }),
-            SpellcheckExtension,
+            //SpellcheckExtension,
+            MermaidNode,
         ],
         content: contenidoInicial,
         onUpdate: ({ editor }) => {
-            const text = editor.getText()
+            /*const text = editor.getText()
                 .replace(/\s+/g, ' ')   // quitar espacios raros
-                .trim();
+                .trim();*/
 
             //guardar automático
             if (saveTimeout.current) {
@@ -201,7 +203,7 @@ export default function Editor() {
             }, 1000);
 
 
-            if (spellTimeout.current) clearTimeout(spellTimeout.current);
+            /*if (spellTimeout.current) clearTimeout(spellTimeout.current);
 
             spellTimeout.current = setTimeout(async () => {
                 const matches = await checkSpelling(text);
@@ -209,7 +211,7 @@ export default function Editor() {
                     from: err.offset,
                     to: err.offset + err.length,
                     suggestions: err.replacements || []
-                }));
+                }));*/
                 /*const textPlano = editor.getText();
 
                 erroresFormateados.forEach(err => {
@@ -217,12 +219,12 @@ export default function Editor() {
                     console.log("Error:", palabra);
                 });
                 console.log("errores formateados: ", erroresFormateados);*/
-                setErrores(erroresFormateados);
+                /*setErrores(erroresFormateados);
                 editor.storage.spellcheck.errors = erroresFormateados;
                 const tr = editor.state.tr;
                 tr.setMeta('spellcheck-errors', erroresFormateados);
                 editor.view.dispatch(editor.state.tr);
-            }, 3000);
+            }, 3000); */
         },
         /*editorProps: {
             attributes: {
@@ -320,13 +322,14 @@ export default function Editor() {
 
     //Corrector
     // Llama a LanguageTool
-    const checkSpelling = async (text) => {
+    /*const checkSpelling = async (text) => {
         try {
             const MAX_LENGTH = 5000; // 🔥 importante
 
             const safeText = text.substring(0, MAX_LENGTH);
+            const correctText = safeText.replace(/\u00A0/g, ' ');
 
-            console.log("saveText: "+safeText);
+            //console.log("saveText: "+safeText);
 
             const res = await fetch("https://api.languagetool.org/v2/check", {
                 method: "POST",
@@ -334,7 +337,7 @@ export default function Editor() {
                     "Content-Type": "application/x-www-form-urlencoded",
                 },
                 body: new URLSearchParams({
-                    text: safeText,
+                    text: correctText,
                     language: "es",
                 }),
             });
@@ -359,14 +362,14 @@ export default function Editor() {
     };
 
     useEffect(() => {
-        if (!editor || !errores.length) return;
+        if (!editor || !editor.view) return;
 
-        // Enviar errores al plugin mediante transaction metadata
-        const tr = editor.state.tr;
+        console.log(editor.state.plugins.map(p => p.key.key));
         tr.setMeta('spellcheck-errors', errores);
-        editor.view.dispatch(tr);
+        // 🔥 FORZAR re-render del editor
+        editor.view.dispatch(editor.state.tr);
 
-    }, [errores, editor]);
+    }, [errores]);*/
 
     //subrayar errores
     /*useEffect(() => {
@@ -395,7 +398,7 @@ export default function Editor() {
         editor.commands.setContent(newHTML, false);
 
     }, [errores]);*/
-    useEffect(() => {
+    /*useEffect(() => {
         if (!editor) return;
 
         const handleContextMenu = (event) => {
@@ -434,7 +437,28 @@ export default function Editor() {
             y,
             error
         });
-    };
+    };*/
+
+
+
+    /*useEffect(() => {
+        if (!editor) return;
+
+        const plugin = spellcheckPlugin();
+        if (!plugin) return;
+
+        // eliminar anterior
+        const existing = editor.state.plugins.find(
+            p => p.spec.key?.key === 'spellcheck'
+        );
+
+        if (existing) {
+            editor.unregisterPlugin(existing);
+        }
+
+        editor.registerPlugin(plugin);
+
+    }, [errores, editor, spellcheckPlugin]);*/
 
     //exportar a PDF
     const handleExportPDF = async () => {
@@ -450,6 +474,13 @@ export default function Editor() {
         } catch (error) {
             console.error(error);
             alert("No se pudo generar el PDF");
+        }
+    };
+
+    //insertar bloque mermaid
+    const handleInsertMermaid = (code) => {
+        if (editor) {
+            editor.chain().focus().setMermaid(code).run();
         }
     };
 
@@ -808,6 +839,20 @@ export default function Editor() {
                             <FileDown size={18} />
                         </button>
                     </div>
+
+                    <div className="toolbar-divider"></div>
+
+                    {/*botón para insertar bloque de mermaid*/}
+                    <div className="toolbar-grupo">
+                        <button
+                            onClick={() => setShowMermaidModal(true)}
+                            className="toolbar-btn mermaid-btn"
+                            title="Insertar diagrama Mermaid"
+                        >
+                            <Shapes size={18} />
+                            <span className="btn-label">Diagrama</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -815,6 +860,12 @@ export default function Editor() {
             <div className="editor-content-wrapper">
                 <EditorContent editor={editor} className="editor-content"/>
             </div>
+
+            <MermaidInsertModal
+                isOpen={showMermaidModal}
+                onClose={() => setShowMermaidModal(false)}
+                onInsert={handleInsertMermaid}
+            />
             {/*{errores.length > 0 && (
                 <div className="spellcheck-panel">
                     <h4>Errores encontrados ({errores.length})</h4>
@@ -851,7 +902,7 @@ export default function Editor() {
                     </ul>
                 </div>
             )} */}
-            {contextMenu && (
+            {/*{contextMenu && (
                 <div
                     className="context-menu"
                     style={{
@@ -891,7 +942,7 @@ export default function Editor() {
                         Ignorar
                     </button>
                 </div>
-            )}
+            )}*/}
         </div>
     );
 }
