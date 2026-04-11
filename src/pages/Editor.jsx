@@ -33,7 +33,8 @@ import {
 import MermaidNode from '../extensions/MermaidNode';
 import MermaidInsertModal from '../components/MermaidInsertModal';
 
-import CodeExecutor from '../components/CodeExecutor';
+//import CodeExecutor from '../components/CodeExecutor';
+import CodeExecutorNode from '../extensions/CodeExecutorNode';
 
 export default function Editor() {
     const usuarioId = sessionStorage.getItem("usuario_id");
@@ -188,6 +189,7 @@ export default function Editor() {
             }),
             //SpellcheckExtension,
             MermaidNode,
+            CodeExecutorNode,
         ],
         content: contenidoInicial,
         onUpdate: ({ editor }) => {
@@ -889,7 +891,21 @@ export default function Editor() {
                                     <span>Diagrama Mermaid</span>
                                 </button>
 
+                                {/*boton para insertar bloque de código*/}
                                 <button
+                                    onClick={() => {
+                                        editor.chain().focus().setCodeExecutor({
+                                            languageId: 71,
+                                            code: ''
+                                        }).run();
+                                        setOpenMenuDesplegable(false);
+                                    }}
+                                    className="dropdown-item"
+                                >
+                                    <Code2 size={16} />
+                                    <span>Bloque de Código Ejecutable</span>
+                                </button>
+                                {/*<button
                                     onClick={() => {
                                         setShowCodeExecutor(true); // Nuevo estado
                                         setOpenMenuDesplegable(false);
@@ -898,7 +914,7 @@ export default function Editor() {
                                 >
                                     <Code2 size={16} />
                                     <span>Bloque de Código Ejecutable</span>
-                                </button>
+                                </button>*/}
                             </div>
                         )}
                     </div>
@@ -916,7 +932,8 @@ export default function Editor() {
                 onInsert={handleInsertMermaid}
             />
 
-            {showCodeExecutor && (
+            {/*Modal del componente de código que no se creaba dentro del editor*/}
+            {/*{showCodeExecutor && (
                 <div className="modal-overlay" onClick={() => setShowCodeExecutor(false)}>
                     <div className="modal-content code-executor-modal" onClick={e => e.stopPropagation()}>
                         <button
@@ -928,7 +945,7 @@ export default function Editor() {
                         <CodeExecutor />
                     </div>
                 </div>
-            )}
+            )}*/}
             {/*{errores.length > 0 && (
                 <div className="spellcheck-panel">
                     <h4>Errores encontrados ({errores.length})</h4>

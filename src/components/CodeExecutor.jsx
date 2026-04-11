@@ -138,8 +138,6 @@ export default function CodeExecutor() {
                 source_code: codigo,
                 language_id: parseInt(lenguajeId),
                 stdin: entrada,
-                cpu_time_limit: tiempoLimite,
-                memory_limit: memoriaLimite * 1024,
             });
             console.log(response.output);
             console.log(response.error);
