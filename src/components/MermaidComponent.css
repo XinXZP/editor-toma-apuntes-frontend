@@ -1,0 +1,378 @@
+.mermaid-node {
+    border: 2px solid #e5e7eb;
+    border-radius: 8px;
+    margin: 1rem 0;
+    background: #ffffff;
+    transition: all 0.2s ease;
+    overflow: hidden;
+}
+
+.mermaid-node:hover {
+    border-color: #3b82f6;
+}
+
+.mermaid-node.selected {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.mermaid-node.expanded {
+    position: fixed;
+    top: 15%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 90vw;
+    height: 82vh;
+    max-width: 1400px;
+    z-index: 999;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: white;
+    border-radius: 8px;
+}
+
+/* Toolbar */
+.mermaid-node.expanded .mermaid-toolbar {
+    flex-shrink: 0;
+    padding: 12px 16px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+
+/* Content: scroll solo vertical, nunca horizontal */
+.mermaid-node.expanded .mermaid-content {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 20px;
+    background: #f8fafc;
+}
+
+/* Preview: contenedor flexible */
+.mermaid-node.expanded .mermaid-preview {
+    width: 100%;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+/* SVG container: ancho máximo 100% */
+.mermaid-node.expanded .mermaid-svg-container {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+/* SVG: responsive */
+.mermaid-node.expanded .mermaid-svg-container svg {
+    width: 100%;
+    height: auto;
+    max-width: 100%;
+}
+
+/* Si el SVG es más ancho que el contenedor, permitir scroll horizontal
+   PERO solo en el contenedor específico, no en toda la página */
+.mermaid-node.expanded .mermaid-svg-container.wide {
+    overflow-x: auto;
+    width: max-content;
+    min-width: 100%;
+}
+
+.mermaid-node.expanded .mermaid-svg-container.wide svg {
+    width: auto;
+    max-width: none;
+}
+
+.mermaid-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.5rem 1rem;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.mermaid-label {
+    font-weight: 600;
+    font-size: 0.875rem;
+}
+
+.error-badge {
+    background: #ef4444;
+    color: white;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+
+.toolbar-actions {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.action-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.2);
+    color: white;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.action-btn:hover {
+    background: rgba(255, 255, 255, 0.3);
+    transform: translateY(-1px);
+}
+
+.action-btn.save {
+    background: #10b981;
+}
+
+.action-btn.save:hover {
+    background: #059669;
+}
+
+.action-btn.delete {
+    background: #ef4444;
+}
+
+.action-btn.delete:hover {
+    background: #dc2626;
+}
+
+.mermaid-content {
+    padding: 1rem;
+    min-height: 200px;
+}
+
+/* Editor de código */
+.mermaid-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.mermaid-editor textarea {
+    width: 100%;
+    min-height: 200px;
+    padding: 0.75rem;
+    border: 2px solid #e5e7eb;
+    border-radius: 6px;
+    font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+    font-size: 14px;
+    line-height: 1.5;
+    resize: vertical;
+    background: #f8fafc;
+    color: #1e293b;
+}
+
+.mermaid-editor textarea:focus {
+    outline: none;
+    border-color: #3b82f6;
+    background: #ffffff;
+}
+
+.editor-help {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.editor-help a {
+    color: #3b82f6;
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.editor-help a:hover {
+    text-decoration: underline;
+}
+
+/* Vista previa */
+.mermaid-preview {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 150px;
+    background: #f8fafc;
+    border-radius: 6px;
+    padding: 1rem;
+}
+
+.mermaid-preview.expanded {
+    height: calc(90vh - 100px);
+    overflow: auto;
+}
+
+.mermaid-svg-container {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+}
+
+.mermaid-svg-container svg {
+    max-width: 100%;
+    height: auto;
+}
+
+/* Estados */
+.loading-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    color: #6b7280;
+}
+
+.spinner {
+    width: 32px;
+    height: 32px;
+    border: 3px solid #e5e7eb;
+    border-top-color: #3b82f6;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.error-state {
+    text-align: center;
+    color: #dc2626;
+    padding: 1rem;
+}
+
+.error-state pre {
+    background: #fef2f2;
+    padding: 0.75rem;
+    border-radius: 4px;
+    margin: 0.75rem 0;
+    font-size: 0.875rem;
+    overflow-x: auto;
+    text-align: left;
+    max-height: 150px;
+    overflow-y: auto;
+}
+
+.fix-btn {
+    background: #dc2626;
+    color: white;
+    border: none;
+    padding: 0.5rem 1rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 500;
+    margin-top: 0.5rem;
+}
+
+.fix-btn:hover {
+    background: #b91c1c;
+}
+
+.empty-state {
+    text-align: center;
+    color: #9ca3af;
+    font-style: italic;
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+    .mermaid-node.expanded {
+        width: 100vw;
+        height: 100vh;
+        top: 0;
+        left: 0;
+        transform: none;
+        border-radius: 0;
+    }
+
+    .mermaid-toolbar {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    .toolbar-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}
+
+/* Modo oscuro (opcional) */
+@media (prefers-color-scheme: dark) {
+    .mermaid-node {
+        background: #1f2937;
+        border-color: #374151;
+    }
+
+    .mermaid-preview {
+        background: #111827;
+    }
+
+    .mermaid-editor textarea {
+        background: #1f2937;
+        border-color: #374151;
+        color: #f9fafb;
+    }
+
+    .mermaid-editor textarea:focus {
+        background: #111827;
+    }
+}
+
+
+/*zoom después de expandir*/
+.zoom-badge {
+    background: rgba(255, 255, 255, 0.2);
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.action-btn.zoom {
+    background: rgba(255, 255, 255, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.action-btn.zoom:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.4);
+}
+
+.action-btn.zoom-reset {
+    background: rgba(255, 255, 255, 0.15);
+    font-size: 0.75rem;
+}
+
+
+.svg-wrapper {
+    transition: transform 0.2s ease;
+    will-change: transform;
+}
+
+/* El SVG dentro del wrapper */
+.svg-wrapper > svg {
+    display: block;
+    max-width: none; /* Permitir crecer */
+    height: auto;
+}

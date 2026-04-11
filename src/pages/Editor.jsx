@@ -1,0 +1,1028 @@
+import {useEditor, EditorContent, Extension} from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import TextAlign from '@tiptap/extension-text-align';
+import {useEffect, useRef, useState} from "react";
+import { useParams } from "react-router-dom";
+import {
+    Bold, Italic, Underline,
+    Heading1, Heading2,
+    List, ListOrdered,
+    Undo, Redo,
+    ZoomIn, ZoomOut, ChevronDown,
+    Type, Check,
+    Minus, Plus,
+    AlignLeft, AlignCenter, AlignRight, AlignJustify,
+    Highlighter,
+    FileDown,
+    Shapes, Code2
+} from 'lucide-react';
+
+import Highlight from '@tiptap/extension-highlight';
+import { Decoration, DecorationSet } from 'prosemirror-view';
+import { Plugin, PluginKey } from 'prosemirror-state';
+
+import "./Editor.css";
+import {
+    obtenerDocumento,
+    guardarDocumento,
+    renombrarDocumento,
+    obtenerDocumentoPDF
+} from "../services/documentoService";
+//import * as tr from "y-prosemirror";
+
+import MermaidNode from '../extensions/MermaidNode';
+import MermaidInsertModal from '../components/MermaidInsertModal';
+
+//import CodeExecutor from '../components/CodeExecutor';
+import CodeExecutorNode from '../extensions/CodeExecutorNode';
+
+export default function Editor() {
+    const usuarioId = sessionStorage.getItem("usuario_id");
+    const { carpeta_id, documento_id } = useParams();
+    const [titulo, setTitulo] = useState("");
+
+    const [contenidoInicial, setContenidoInicial] = useState("");
+    const [cargando, setCargando] = useState(true);
+
+    // tiempo de espera para guardar automáticamente los cambios
+    const saveTimeout = useRef(null);
+
+    //guardar automático con debounce + guardado al salir de la página web
+    const [guardando, setGuardando] = useState(false);
+
+    // zoom
+    const [zoom, setZoom] = useState(100);
+    const [showZoomMenu, setShowZoomMenu] = useState(false);
+    const zoomOptions = [50, 75, 90, 100, 125, 150, 200];
+
+    //tipo de letra
+    const [fontFamily, setFontFamily] = useState('Inter');
+    const [showFontMenu, setShowFontMenu] = useState(false);
+    const fontOptions = [
+        { name: 'Inter', value: 'Inter, sans-serif', preview: 'Inter' },
+        { name: 'Georgia', value: 'Georgia, "Times New Roman", serif', preview: 'Georgia' },
+        { name: 'Monospace', value: 'Monaco, Consolas, monospace', preview: 'Monaco' },
+        { name: 'Playfair', value: '"Playfair Display", serif', preview: 'Playfair' },
+        { name: 'System', value: '-apple-system, BlinkMacSystemFont, sans-serif', preview: 'System' },
+        { name: 'Arial', value: 'Arial, Helvetica, sans-serif', preview: 'Arial' },
+        { name: 'Helvetica', value: 'Helvetica, Arial, sans-serif', preview: 'Helvetica' },
+        { name: 'Times New Roman', value: '"Times New Roman", Times, serif', preview: 'Times' },
+        { name: 'Verdana', value: 'Verdana, Geneva, sans-serif', preview: 'Verdana' },
+        { name: 'Tahoma', value: 'Tahoma, Geneva, sans-serif', preview: 'Tahoma' },
+        { name: 'Trebuchet MS', value: '"Trebuchet MS", Helvetica, sans-serif', preview: 'Trebuchet' },
+        { name: 'Impact', value: 'Impact, Haettenschweiler, sans-serif', preview: 'Impact' },
+        { name: 'Comic Sans MS', value: '"Comic Sans MS", "Comic Sans", cursive', preview: 'Comic Sans' },
+        { name: 'Courier New', value: '"Courier New", Courier, monospace', preview: 'Courier' },
+        { name: 'Lucida Console', value: '"Lucida Console", Monaco, monospace', preview: 'Lucida' },
+        { name: 'Palatino', value: 'Palatino, "Palatino Linotype", serif', preview: 'Palatino' },
+        { name: 'Garamond', value: 'Garamond, Baskerville, serif', preview: 'Garamond' },
+        { name: 'Bookman', value: 'Bookman, "URW Bookman", serif', preview: 'Bookman' },
+        { name: 'Arial Black', value: '"Arial Black", Gadget, sans-serif', preview: 'Arial Black' }
+    ];
+
+    //tamaño de la letra
+    const [fontSize, setFontSize] = useState(16);
+    const [showSizeMenu, setShowSizeMenu] = useState(false);
+    const sizeOptions = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72];
+
+    //color fondo de letra
+    const [showColorMenu, setShowColorMenu] = useState(false);
+    const [highlightColor, setHighlightColor] = useState('#fef08a');
+    const colorOptions = [
+        { name: 'Amarillo', value: '#fef08a', class: 'bg-yellow-200' },
+        { name: 'Verde', value: '#bbf7d0', class: 'bg-green-200' },
+        { name: 'Azul', value: '#bfdbfe', class: 'bg-blue-200' },
+        { name: 'Rosa', value: '#fbcfe8', class: 'bg-pink-200' },
+        { name: 'Naranja', value: '#fed7aa', class: 'bg-orange-200' },
+        { name: 'Púrpura', value: '#e9d5ff', class: 'bg-purple-200' },
+        { name: 'Gris', value: '#e5e7eb', class: 'bg-gray-200' },
+        { name: 'Rojo', value: '#fecaca', class: 'bg-red-200' },
+    ];
+
+    //errores de corrector
+    /*const [errores, setErrores] = useState([]);
+    const spellTimeout = useRef(null);
+    const [contextMenu, setContextMenu] = useState(null);
+
+    const SpellcheckExtension = Extension.create({
+        name: 'spellcheck',
+
+        addStorage() {
+            return { errors: [] }
+        },
+
+        addProseMirrorPlugins() {
+            const key = new PluginKey('spellcheck');
+
+            return [
+                new Plugin({
+                    key,
+                    state: {
+                        init() {
+                            return DecorationSet.empty;
+                        },
+                        apply(tr) {
+                            const errors = tr.getMeta('spellcheck-errors') || [];
+                            if (!errors.length) return DecorationSet.empty;
+
+                            return DecorationSet.create(
+                                tr.doc,
+                                errors.map(err =>
+                                    Decoration.inline(err.from, err.to, {
+                                        class: 'error-underline',
+                                        title: 'Error ortográfico'
+                                    })
+                                )
+                            );
+                        }
+                    },
+                    props: {
+                        decorations(state) {
+                            return this.getState(state);
+                        }
+                    }
+                })
+            ];
+        }
+    });*/
+
+    /*const spellcheckPlugin = new Plugin({
+        key: new PluginKey('spellcheck'),
+        props: {
+            decorations(state) {
+                const errores = window.__errores || [];
+
+                if (!errores.length) return DecorationSet.empty;
+
+                return DecorationSet.create(
+                    state.doc,
+                    errores.map(err =>
+                        Decoration.inline(err.from, err.to, {
+                            class: 'spelling-error',
+                        })
+                    )
+                );
+            }
+        }
+    });*/
+
+    //bloque de mermaid
+    const [showMermaidModal, setShowMermaidModal] = useState(false);
+
+    //menú desplegable de +
+    const [openMenuDesplegable, setOpenMenuDesplegable] = useState(false);
+    const menuDesplegableRef = useRef(null);
+
+    //bloque de código
+    const [showCodeExecutor, setShowCodeExecutor] = useState(false);
+
+
+    const editor = useEditor({
+        extensions: [
+            StarterKit,
+            TextAlign.configure({
+                types: ['heading', 'paragraph'],
+                defaultAlignment: 'left',
+            }),
+            Highlight.configure({
+                multicolor: true, // Permite múltiples colores
+            }),
+            //SpellcheckExtension,
+            MermaidNode,
+            CodeExecutorNode,
+        ],
+        content: contenidoInicial,
+        onUpdate: ({ editor }) => {
+            /*const text = editor.getText()
+                .replace(/\s+/g, ' ')   // quitar espacios raros
+                .trim();*/
+
+            //guardar automático
+            if (saveTimeout.current) {
+                clearTimeout(saveTimeout.current);
+            }
+
+            saveTimeout.current = setTimeout(async () => {
+                try {
+                    setGuardando(true);
+                    await guardarDocumento(usuarioId, carpeta_id, documento_id, editor.getHTML());
+                } catch (error) {
+                    console.error("Error guardando automáticamente:", error);
+                } finally {
+                    setGuardando(false);
+                }
+            }, 1000);
+
+
+            /*if (spellTimeout.current) clearTimeout(spellTimeout.current);
+
+            spellTimeout.current = setTimeout(async () => {
+                const matches = await checkSpelling(text);
+                const erroresFormateados = matches.map(err => ({
+                    from: err.offset,
+                    to: err.offset + err.length,
+                    suggestions: err.replacements || []
+                }));*/
+                /*const textPlano = editor.getText();
+
+                erroresFormateados.forEach(err => {
+                    const palabra = textPlano.substring(err.from, err.to);
+                    console.log("Error:", palabra);
+                });
+                console.log("errores formateados: ", erroresFormateados);*/
+                /*setErrores(erroresFormateados);
+                editor.storage.spellcheck.errors = erroresFormateados;
+                const tr = editor.state.tr;
+                tr.setMeta('spellcheck-errors', erroresFormateados);
+                editor.view.dispatch(editor.state.tr);
+            }, 3000); */
+        },
+        /*editorProps: {
+            attributes: {
+                spellcheck: "true",
+            },
+        },*/
+    });
+
+    // cargar documento
+    useEffect(() => {
+        const fetchDocumento = async () => {
+            setCargando(true); // ✅ Empezamos a cargar
+            try {
+                const data = await obtenerDocumento(usuarioId, carpeta_id, documento_id);
+                setTitulo(data.titulo);
+                setContenidoInicial(data.contenido || ""); // ✅ Vacío es válido
+            } catch (error) {
+                console.error(error);
+            } finally {
+                setCargando(false); // ✅ Terminamos de cargar SIEMPRE
+            }
+        };
+
+        fetchDocumento();
+    }, [carpeta_id, documento_id, usuarioId]);
+
+    // actualizar contenido cuando llega del backend
+    useEffect(() => {
+        if (editor && contenidoInicial) {
+            editor.commands.setContent(contenidoInicial);
+        }
+    }, [contenidoInicial, editor]);
+
+    //Para garantizar que al cerrar el documento, se guarden los cambios
+    useEffect(() => {
+        const handleBeforeUnload = async (e) => {
+            if (editor) {
+                try {
+                    setGuardando(true);
+                    await guardarDocumento(usuarioId, carpeta_id, documento_id, editor.getHTML());
+                } catch (error) {
+                    console.error("Error guardando antes de salir:", error);
+                } finally {
+                    setGuardando(false);
+                }
+            }
+        };
+
+        window.addEventListener("beforeunload", handleBeforeUnload);
+
+        return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+    }, [editor, usuarioId, carpeta_id, documento_id]);
+
+    //gestionar zoom
+    const handleZoomChange = (newZoom) => {
+        setZoom(newZoom);
+        setShowZoomMenu(false);
+        // Aplica el zoom al contenedor del editor
+        document.querySelector('.editor-content').style.transform = `scale(${newZoom / 100})`;
+        document.querySelector('.editor-content').style.transformOrigin = 'top center';
+    };
+
+    //gestionar tipo de letra
+    const handleFontChange = (font) => {
+        setFontFamily(font.name);
+        setShowFontMenu(false);
+        // Aplica la fuente al editor
+        document.querySelector('.editor-content').style.fontFamily = font.value;
+    };
+
+    //gestionar el tamaño de la letra
+    const handleSizeChange = (newSize) => {
+        setFontSize(newSize);
+        setShowSizeMenu(false);
+        // Aplica el tamaño al editor
+        document.querySelector('.editor-content').style.fontSize = `${newSize}px`;
+    };
+
+    const increaseSize = () => {
+        const nextSize = sizeOptions.find(s => s > fontSize) || fontSize;
+        handleSizeChange(nextSize);
+    };
+
+    const decreaseSize = () => {
+        const prevSize = [...sizeOptions].reverse().find(s => s < fontSize) || fontSize;
+        handleSizeChange(prevSize);
+    };
+
+    //color de fondo
+    const applyHighlight = (color) => {
+        setHighlightColor(color);
+        editor.chain().focus().toggleHighlight({ color }).run();
+        setShowColorMenu(false);
+    };
+
+    //Corrector
+    // Llama a LanguageTool
+    /*const checkSpelling = async (text) => {
+        try {
+            const MAX_LENGTH = 5000; // 🔥 importante
+
+            const safeText = text.substring(0, MAX_LENGTH);
+            const correctText = safeText.replace(/\u00A0/g, ' ');
+
+            //console.log("saveText: "+safeText);
+
+            const res = await fetch("https://api.languagetool.org/v2/check", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+                body: new URLSearchParams({
+                    text: correctText,
+                    language: "es",
+                }),
+            });
+
+            // 🔥 comprobar si la respuesta es válida
+            const contentType = res.headers.get("content-type");
+
+            if (!contentType || !contentType.includes("application/json")) {
+                const errorText = await res.text();
+                console.error("Respuesta NO JSON:", errorText);
+                return [];
+            }
+
+            const data = await res.json();
+            console.log(data.matches);
+            return data.matches;
+
+        } catch (error) {
+            console.error("Error en LanguageTool:", error);
+            return [];
+        }
+    };
+
+    useEffect(() => {
+        if (!editor || !editor.view) return;
+
+        console.log(editor.state.plugins.map(p => p.key.key));
+        tr.setMeta('spellcheck-errors', errores);
+        // 🔥 FORZAR re-render del editor
+        editor.view.dispatch(editor.state.tr);
+
+    }, [errores]);*/
+
+    //subrayar errores
+    /*useEffect(() => {
+        if (!editor) return;
+
+        const el = document.querySelector('.editor-content');
+        if (!el) return;
+
+        const text = editor.getText();
+
+        let newHTML = editor.getHTML();
+
+        errores.forEach(err => {
+            const palabra = text.substring(err.from, err.to);
+
+            if (!palabra) return;
+
+            const regex = new RegExp(`\\b${palabra}\\b`);
+
+            newHTML = newHTML.replace(
+                regex,
+                `<span class="error-underline">${palabra}</span>`
+            );
+        });
+
+        editor.commands.setContent(newHTML, false);
+
+    }, [errores]);*/
+    /*useEffect(() => {
+        if (!editor) return;
+
+        const handleContextMenu = (event) => {
+            event.preventDefault();
+
+            const pos = editor.view.posAtCoords({
+                left: event.clientX,
+                top: event.clientY,
+            });
+
+            if (!pos) return;
+
+            const clickPos = pos.pos;
+
+            // Buscar si el click está dentro de un error
+            const error = errores.find(err =>
+                clickPos >= err.from && clickPos <= err.to
+            );
+
+            if (error) {
+                showContextMenu(event.clientX, event.clientY, error);
+            }
+        };
+
+        const dom = editor.view.dom;
+        dom.addEventListener("contextmenu", handleContextMenu);
+
+        return () => {
+            dom.removeEventListener("contextmenu", handleContextMenu);
+        };
+    }, [editor, errores]);
+
+    const showContextMenu = (x, y, error) => {
+        setContextMenu({
+            x,
+            y,
+            error
+        });
+    };*/
+
+
+
+    /*useEffect(() => {
+        if (!editor) return;
+
+        const plugin = spellcheckPlugin();
+        if (!plugin) return;
+
+        // eliminar anterior
+        const existing = editor.state.plugins.find(
+            p => p.spec.key?.key === 'spellcheck'
+        );
+
+        if (existing) {
+            editor.unregisterPlugin(existing);
+        }
+
+        editor.registerPlugin(plugin);
+
+    }, [errores, editor, spellcheckPlugin]);*/
+
+    //exportar a PDF
+    const handleExportPDF = async () => {
+        try {
+            const response = await obtenerDocumentoPDF(usuarioId, carpeta_id, documento_id);
+            const url = window.URL.createObjectURL(response.data);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = titulo+".pdf";
+            link.click();
+            window.URL.revokeObjectURL(url);
+
+        } catch (error) {
+            console.error(error);
+            alert("No se pudo generar el PDF");
+        }
+    };
+
+    //insertar bloque mermaid
+    const handleInsertMermaid = (code) => {
+        if (editor) {
+            editor.chain().focus().setMermaid(code).run();
+        }
+    };
+
+    // Cerrar menú si haces click fuera
+    useEffect(() => {
+        function handleClickOutside(event) {
+            if (menuDesplegableRef.current && !menuDesplegableRef.current.contains(event.target)) {
+                setOpenMenuDesplegable(false);
+            }
+        }
+
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => document.removeEventListener("mousedown", handleClickOutside);
+    }, []);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    if (cargando) {
+        return <p>Cargando documento...</p>;
+    }
+
+    return (
+        <div className="editor-container">
+            {/* Header con título y estado */}
+            <header className="editor-header">
+                <div className="header-content">
+                    <input
+                        type="text"
+                        value={titulo}
+                        onChange={async (e) => {
+                            setTitulo(e.target.value);
+                            await renombrarDocumento(usuarioId, carpeta_id, documento_id, e.target.value);
+                        }}
+                        className="titulo-input"
+                        placeholder="Sin título"
+                    />
+                    <div className="estado-guardado">
+                        <span className={`estado-dot ${guardando ? 'guardando' : 'guardado'}`}></span>
+                        <span className="estado-texto">
+                        {guardando ? "Guardando..." : "Guardado"}
+                    </span>
+                    </div>
+                </div>
+            </header>
+
+            {/* Toolbar */}
+            <div className="toolbar-wrapper">
+                <div className="toolbar">
+                    {/*Flechas deshacer y rehacer*/}
+                    <div className="toolbar-grupo">
+                        <button
+                            onClick={() => editor.chain().focus().undo().run()}
+                            className="toolbar-btn"
+                            disabled={!editor?.can().undo()}
+                            title="Deshacer"
+                        >
+                            <Undo size={18} />
+                        </button>
+                        <button
+                            onClick={() => editor.chain().focus().redo().run()}
+                            className="toolbar-btn"
+                            disabled={!editor?.can().redo()}
+                            title="Rehacer"
+                        >
+                            <Redo size={18} />
+                        </button>
+                    </div>
+
+                    <div className="toolbar-divider"></div>
+
+                    {/*Zoom*/}
+                    <div className="toolbar-grupo zoom-grupo">
+                        <button
+                            onClick={() => handleZoomChange(Math.max(50, zoom - 10))}
+                            className="toolbar-btn zoom-btn"
+                            title="Alejar"
+                        >
+                            <ZoomOut size={18} />
+                        </button>
+
+                        <div className="zoom-selector">
+                            <button
+                                className="zoom-display"
+                                onClick={() => setShowZoomMenu(!showZoomMenu)}
+                            >
+                                <span>{zoom}%</span>
+                                <ChevronDown size={14} className={`zoom-chevron ${showZoomMenu ? 'open' : ''}`} />
+                            </button>
+
+                            {showZoomMenu && (
+                                <div className="zoom-menu">
+                                    {zoomOptions.map((option) => (
+                                        <button
+                                            key={option}
+                                            className={`zoom-option ${zoom === option ? 'active' : ''}`}
+                                            onClick={() => handleZoomChange(option)}
+                                        >
+                                            {option}%
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        <button
+                            onClick={() => handleZoomChange(Math.min(200, zoom + 10))}
+                            className="toolbar-btn zoom-btn"
+                            title="Acercar"
+                        >
+                            <ZoomIn size={18} />
+                        </button>
+                    </div>
+
+                    <div className="toolbar-divider"></div>
+
+                    {/*Fuente de letra*/}
+                    <div className="toolbar-grupo font-grupo">
+                        <div className="font-selector">
+                            <button
+                                className="font-display"
+                                onClick={() => setShowFontMenu(!showFontMenu)}
+                            >
+                                <Type size={16} className="font-icon" />
+                                <span className="font-name">{fontFamily}</span>
+                                <ChevronDown size={14} className={`font-chevron ${showFontMenu ? 'open' : ''}`} />
+                            </button>
+
+                            {showFontMenu && (
+                                <div className="font-menu">
+                                    {fontOptions.map((font) => (
+                                        <button
+                                            key={font.name}
+                                            className={`font-option ${fontFamily === font.name ? 'active' : ''}`}
+                                            onClick={() => handleFontChange(font)}
+                                            style={{ fontFamily: font.value }}
+                                        >
+                                            <span className="font-preview">{font.preview}</span>
+                                            <span className="font-label">{font.name}</span>
+                                            {fontFamily === font.name && <Check size={14} className="font-check" />}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="toolbar-divider"></div>
+
+                    {/*Tamaño de la letra*/}
+                    <div className="toolbar-grupo size-grupo">
+                        <button
+                            onClick={decreaseSize}
+                            className="toolbar-btn size-btn"
+                            title="Reducir tamaño"
+                        >
+                            <Minus size={16} />
+                        </button>
+
+                        <div className="size-selector">
+                            <button
+                                className="size-display"
+                                onClick={() => setShowSizeMenu(!showSizeMenu)}
+                            >
+                                <span className="size-value">{fontSize}</span>
+                                <span className="size-unit">px</span>
+                                <ChevronDown size={12} className={`size-chevron ${showSizeMenu ? 'open' : ''}`} />
+                            </button>
+
+                            {showSizeMenu && (
+                                <div className="size-menu">
+                                    {sizeOptions.map((size) => (
+                                        <button
+                                            key={size}
+                                            className={`size-option ${fontSize === size ? 'active' : ''}`}
+                                            onClick={() => handleSizeChange(size)}
+                                        >
+                                            <span className="size-number">{size}</span>
+                                            <span className="size-preview" style={{ fontSize: `${Math.min(size * 0.4 + 8, 16)}px` }}>
+                            Aa
+                        </span>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        <button
+                            onClick={increaseSize}
+                            className="toolbar-btn size-btn"
+                            title="Aumentar tamaño"
+                        >
+                            <Plus size={16} />
+                        </button>
+                    </div>
+
+                    <div className="toolbar-divider"></div>
+
+                    {/*Negrita, Cursiva, Subrayada*/}
+                    <div className="toolbar-grupo">
+                        <button
+                            onClick={() => editor.chain().focus().toggleBold().run()}
+                            className={`toolbar-btn ${editor?.isActive('bold') ? 'active' : ''}`}
+                            title="Negrita (Ctrl+B)"
+                        >
+                            <Bold size={18} />
+                        </button>
+                        <button
+                            onClick={() => editor.chain().focus().toggleItalic().run()}
+                            className={`toolbar-btn ${editor?.isActive('italic') ? 'active' : ''}`}
+                            title="Cursiva (Ctrl+I)"
+                        >
+                            <Italic size={18} />
+                        </button>
+                        <button
+                            onClick={() => editor.chain().focus().toggleUnderline().run()}
+                            className={`toolbar-btn ${editor?.isActive('underline') ? 'active' : ''}`}
+                            title="Subrayado (Ctrl+U)"
+                        >
+                            <Underline size={18} />
+                        </button>
+                    </div>
+
+                    <div className="toolbar-divider"></div>
+
+                    {/*color fondo de la letra*/}
+                    <div className="toolbar-grupo highlight-grupo">
+                        <button
+                            onClick={() => editor.chain().focus().toggleHighlight({ color: highlightColor }).run()}
+                            className={`toolbar-btn ${editor?.isActive('highlight') ? 'active' : ''}`}
+                            title="Resaltar texto"
+                        >
+                            <Highlighter size={18} color={highlightColor} />
+                        </button>
+
+                        <button
+                            className="toolbar-btn color-dropdown-btn"
+                            onClick={() => setShowColorMenu(!showColorMenu)}
+                            title="Elegir color de resaltado"
+                        >
+                            <ChevronDown size={14} />
+                        </button>
+
+                        {showColorMenu && (
+                            <div className="color-menu">
+                                {colorOptions.map((color) => (
+                                    <button
+                                        key={color.value}
+                                        className={`color-option ${highlightColor === color.value ? 'active' : ''}`}
+                                        onClick={() => applyHighlight(color.value)}
+                                        title={color.name}
+                                    >
+                                        <span
+                                            className="color-swatch"
+                                            style={{ backgroundColor: color.value }}
+                                        />
+                                    </button>
+                                ))}
+                                <div className="color-divider"></div>
+                                <input
+                                    type="color"
+                                    value={highlightColor}
+                                    onChange={(e) => applyHighlight(e.target.value)}
+                                    className="color-picker-native"
+                                    title="Color personalizado"
+                                />
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="toolbar-divider"></div>
+
+                    {/*Tipo de titulo*/}
+                    <div className="toolbar-grupo">
+                        <button
+                            onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+                            className={`toolbar-btn ${editor?.isActive('heading', { level: 1 }) ? 'active' : ''}`}
+                            title="Encabezado 1"
+                        >
+                            <Heading1 size={18} />
+                        </button>
+                        <button
+                            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+                            className={`toolbar-btn ${editor?.isActive('heading', { level: 2 }) ? 'active' : ''}`}
+                            title="Encabezado 2"
+                        >
+                            <Heading2 size={18} />
+                        </button>
+                    </div>
+
+                    <div className="toolbar-divider"></div>
+
+                    {/*Tipo para listar*/}
+                    <div className="toolbar-grupo">
+                        <button
+                            onClick={() => editor.chain().focus().toggleBulletList().run()}
+                            className={`toolbar-btn ${editor?.isActive('bulletList') ? 'active' : ''}`}
+                            title="Lista con viñetas"
+                        >
+                            <List size={18} />
+                        </button>
+                        <button
+                            onClick={() => editor.chain().focus().toggleOrderedList().run()}
+                            className={`toolbar-btn ${editor?.isActive('orderedList') ? 'active' : ''}`}
+                            title="Lista numerada"
+                        >
+                            <ListOrdered size={18} />
+                        </button>
+                    </div>
+
+                    <div className="toolbar-divider"></div>
+
+                    {/*Alineación de texto*/}
+                    <div className="toolbar-grupo align-grupo">
+                        <button
+                            onClick={() => editor.chain().focus().setTextAlign('left').run()}
+                            className={`toolbar-btn ${editor?.isActive({ textAlign: 'left' }) ? 'active' : ''}`}
+                            title="Alinear a la izquierda"
+                        >
+                            <AlignLeft size={18} />
+                        </button>
+
+                        <button
+                            onClick={() => editor.chain().focus().setTextAlign('center').run()}
+                            className={`toolbar-btn ${editor?.isActive({ textAlign: 'center' }) ? 'active' : ''}`}
+                            title="Centrar"
+                        >
+                            <AlignCenter size={18} />
+                        </button>
+
+                        <button
+                            onClick={() => editor.chain().focus().setTextAlign('right').run()}
+                            className={`toolbar-btn ${editor?.isActive({ textAlign: 'right' }) ? 'active' : ''}`}
+                            title="Alinear a la derecha"
+                        >
+                            <AlignRight size={18} />
+                        </button>
+
+                        <button
+                            onClick={() => editor.chain().focus().setTextAlign('justify').run()}
+                            className={`toolbar-btn ${editor?.isActive({ textAlign: 'justify' }) ? 'active' : ''}`}
+                            title="Justificar"
+                        >
+                            <AlignJustify size={18} />
+                        </button>
+                    </div>
+
+                    <div className="toolbar-divider"></div>
+
+                    <div className="toolbar-grupo">
+                        <button
+                            onClick={handleExportPDF}
+                            className="toolbar-btn"
+                            title="Exportar a PDF"
+                        >
+                            <FileDown size={18} />
+                        </button>
+                    </div>
+
+                    <div className="toolbar-divider"></div>
+
+
+                    <div className="toolbar-grupo" ref={menuDesplegableRef}>
+                        {/* Botón + */}
+                        <button
+                            onClick={() => setOpenMenuDesplegable(!openMenuDesplegable)}
+                            className="toolbar-btn plus-btn"
+                            title="Añadir"
+                        >
+                            <Plus size={18} />
+                        </button>
+
+                        {/* Menú desplegable */}
+                        {openMenuDesplegable && (
+                            <div className="dropdown-menu">
+                                {/*botón para insertar bloque de mermaid*/}
+                                <button
+                                    onClick={() => {
+                                        setShowMermaidModal(true);
+                                        setOpenMenuDesplegable(false);
+                                    }}
+                                    className="dropdown-item"
+                                >
+                                    <Shapes size={16} />
+                                    <span>Diagrama Mermaid</span>
+                                </button>
+
+                                {/*boton para insertar bloque de código*/}
+                                <button
+                                    onClick={() => {
+                                        editor.chain().focus().setCodeExecutor({
+                                            languageId: 71,
+                                            code: ''
+                                        }).run();
+                                        setOpenMenuDesplegable(false);
+                                    }}
+                                    className="dropdown-item"
+                                >
+                                    <Code2 size={16} />
+                                    <span>Bloque de Código Ejecutable</span>
+                                </button>
+                                {/*<button
+                                    onClick={() => {
+                                        setShowCodeExecutor(true); // Nuevo estado
+                                        setOpenMenuDesplegable(false);
+                                    }}
+                                    className="dropdown-item"
+                                >
+                                    <Code2 size={16} />
+                                    <span>Bloque de Código Ejecutable</span>
+                                </button>*/}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            {/* Área de edición */}
+            <div className="editor-content-wrapper">
+                <EditorContent editor={editor} className="editor-content"/>
+            </div>
+
+            <MermaidInsertModal
+                isOpen={showMermaidModal}
+                onClose={() => setShowMermaidModal(false)}
+                onInsert={handleInsertMermaid}
+            />
+
+            {/*Modal del componente de código que no se creaba dentro del editor*/}
+            {/*{showCodeExecutor && (
+                <div className="modal-overlay" onClick={() => setShowCodeExecutor(false)}>
+                    <div className="modal-content code-executor-modal" onClick={e => e.stopPropagation()}>
+                        <button
+                            className="modal-close"
+                            onClick={() => setShowCodeExecutor(false)}
+                        >
+                            ×
+                        </button>
+                        <CodeExecutor />
+                    </div>
+                </div>
+            )}*/}
+            {/*{errores.length > 0 && (
+                <div className="spellcheck-panel">
+                    <h4>Errores encontrados ({errores.length})</h4>
+                    <ul>
+                        {errores.slice(0, 5).map((err, idx) => {
+                            const palabra = editor?.getText().substring(err.from, err.to);
+                            return (
+                                <li key={idx}>
+                                    <span className="error-word">"{palabra}"</span>
+                                    <div className="sugerencias">
+                                        {err.suggestions?.slice(0, 3).map((sug, i) => {
+                                            // ✅ CORRECCIÓN: sug puede ser string u objeto {value: string}
+                                            const suggestionText = typeof sug === 'object' ? sug.value : sug;
+
+                                            return (
+                                                <button
+                                                    key={i}
+                                                    onClick={() => {
+                                                        editor.chain()
+                                                            .focus()
+                                                            .setTextSelection({ from: err.from+1, to: err.to+1 })
+                                                            .insertContent(suggestionText)
+                                                            .run();
+                                                    }}
+                                                >
+                                                    {suggestionText}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+            )} */}
+            {/*{contextMenu && (
+                <div
+                    className="context-menu"
+                    style={{
+                        top: contextMenu.y,
+                        left: contextMenu.x,
+                        position: "fixed"
+                    }}
+                >
+                    {contextMenu.error.suggestions?.slice(0, 5).map((sug, i) => {
+                        const suggestionText =
+                            typeof sug === 'object' ? sug.value : sug;
+
+                        return (
+                            <button
+                                key={i}
+                                onClick={() => {
+                                    editor.chain()
+                                        .focus()
+                                        .setTextSelection({
+                                            from: contextMenu.error.from+1,
+                                            to: contextMenu.error.to+1
+                                        })
+                                        .insertContent(suggestionText)
+                                        .run();
+
+                                    setContextMenu(null);
+                                }}
+                            >
+                                {suggestionText}
+                            </button>
+                        );
+                    })}
+
+                    <div className="context-menu-divider"></div>
+
+                    <button onClick={() => setContextMenu(null)}>
+                        Ignorar
+                    </button>
+                </div>
+            )}*/}
+        </div>
+    );
+}

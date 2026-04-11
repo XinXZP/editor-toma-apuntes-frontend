@@ -1,9 +1,7 @@
 import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 
 export default function OAuthSuccess() {
 
-    const navigate = useNavigate();
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
@@ -11,12 +9,12 @@ export default function OAuthSuccess() {
 
         if (dto) {
             const data = JSON.parse(decodeURIComponent(dto));
-            localStorage.setItem("token", data.token);
-            localStorage.setItem("usuario_nombre", data.usuario_nombre);
-            localStorage.setItem("usuario_id", data.usuario_id);
-            console.log("token: " + data.token + "  nombre: " + data.usuario_nombre + "  id: " + data.usuario_id);
+            sessionStorage.setItem("token", data.token);
+            sessionStorage.setItem("usuario_nombre", data.usuario_nombre);
+            sessionStorage.setItem("usuario_id", data.usuario_id);
+            //console.log("token: " + data.token + "  nombre: " + data.usuario_nombre + "  id: " + data.usuario_id);
 
-            navigate(`/userid/${data.usuario_id}/principal`);
+            window.location.href = `/usuario/${data.usuario_id}/carpeta/0`;
         } else {
             console.log("No hay dto");
         }

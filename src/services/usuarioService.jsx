@@ -16,9 +16,10 @@ export const loginUsuario = async (usuario) => {
     try {
         const response = await axios.post(`${API_URL}/login`, usuario);
         const data = response.data;
-        localStorage.setItem("token", data.token);
-        localStorage.setItem("usuario_nombre", data.usuario_nombre);
-        localStorage.setItem("usuario_id", data.usuario_id);
+        sessionStorage.setItem("token", data.token);
+        sessionStorage.setItem("usuario_nombre", data.usuario_nombre);
+        sessionStorage.setItem("usuario_id", data.usuario_id);
+        //console.log(data.token);
         return data.usuario_id;
     } catch (error) {
         throw error.response?.data || error.message;

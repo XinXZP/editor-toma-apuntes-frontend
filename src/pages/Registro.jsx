@@ -16,6 +16,13 @@ export default function Registro() {
     const handleSubmit = async (e) => {
         e.preventDefault();
 
+        /*const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$/;
+
+        if (!passwordRegex.test(password)) {
+            alert("La contraseña debe tener mínimo 8 caracteres, incluir mayúsculas, minúsculas, un número y un símbolo.");
+            return;
+        }*/
+
         if (password !== copassword) {
             alert("Las contraseñas no coinciden");
             return;
@@ -74,6 +81,8 @@ export default function Registro() {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         required
+                        pattern="^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$"
+                        title="Mínimo 8 caracteres, con mayúsculas, minúsculas, número y símbolo"
                     />
 
                     <input
