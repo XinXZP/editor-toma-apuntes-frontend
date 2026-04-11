@@ -89,7 +89,7 @@ body {
 .toolbar-wrapper {
     position: sticky;
     top: 110px;
-    z-index: 1000; /*90*/
+    z-index: 1000;
     display: flex;
     justify-content: center;
     padding: 0 20px;
@@ -108,11 +108,32 @@ body {
     border-radius: 12px;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05);
     border: 1px solid rgba(0, 0, 0, 0.05);
+
+    /*overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+    scroll-behavior: smooth;
+    scrollbar-width: none;*/
 }
+
+/*.toolbar::-webkit-scrollbar {
+    display: none;
+}
+
+.toolbar-scroll {
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+}*/
 
 .toolbar-grupo {
     display: flex;
     gap: 2px;
+    position: relative;
+    flex-shrink: 0;
+    overflow: visible;
 }
 
 .toolbar-divider {
@@ -135,6 +156,7 @@ body {
     cursor: pointer;
     transition: all 0.2s ease;
     position: relative;
+    flex-shrink: 0;
 }
 
 .toolbar-btn:hover {
@@ -973,4 +995,55 @@ body {
     .mermaid-btn {
         padding: 0.5rem;
     }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* Menú desplegable de + */
+.plus-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.dropdown-menu {
+    position: absolute;
+    top: 40px;
+
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    padding: 5px 0;
+    z-index: 1003;
+    min-width: 180px;
+}
+
+.dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    width: 100%;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+
+.dropdown-item:hover {
+    background: #f5f5f5;
 }

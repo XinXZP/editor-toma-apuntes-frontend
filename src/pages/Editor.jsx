@@ -14,7 +14,7 @@ import {
     AlignLeft, AlignCenter, AlignRight, AlignJustify,
     Highlighter,
     FileDown,
-    Shapes
+    Shapes, Code2
 } from 'lucide-react';
 
 import Highlight from '@tiptap/extension-highlight';
@@ -32,6 +32,8 @@ import {
 
 import MermaidNode from '../extensions/MermaidNode';
 import MermaidInsertModal from '../components/MermaidInsertModal';
+
+import CodeExecutor from '../components/CodeExecutor';
 
 export default function Editor() {
     const usuarioId = sessionStorage.getItem("usuario_id");
@@ -165,6 +167,13 @@ export default function Editor() {
 
     //bloque de mermaid
     const [showMermaidModal, setShowMermaidModal] = useState(false);
+
+    //menú desplegable de +
+    const [openMenuDesplegable, setOpenMenuDesplegable] = useState(false);
+    const menuDesplegableRef = useRef(null);
+
+    //bloque de código
+    const [showCodeExecutor, setShowCodeExecutor] = useState(false);
 
 
     const editor = useEditor({
@@ -483,6 +492,18 @@ export default function Editor() {
             editor.chain().focus().setMermaid(code).run();
         }
     };
+
+    // Cerrar menú si haces click fuera
+    useEffect(() => {
+        function handleClickOutside(event) {
+            if (menuDesplegableRef.current && !menuDesplegableRef.current.contains(event.target)) {
+                setOpenMenuDesplegable(false);
+            }
+        }
+
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => document.removeEventListener("mousedown", handleClickOutside);
+    }, []);
 
 
 
@@ -842,16 +863,44 @@ export default function Editor() {
 
                     <div className="toolbar-divider"></div>
 
-                    {/*botón para insertar bloque de mermaid*/}
-                    <div className="toolbar-grupo">
+
+                    <div className="toolbar-grupo" ref={menuDesplegableRef}>
+                        {/* Botón + */}
                         <button
-                            onClick={() => setShowMermaidModal(true)}
-                            className="toolbar-btn mermaid-btn"
-                            title="Insertar diagrama Mermaid"
+                            onClick={() => setOpenMenuDesplegable(!openMenuDesplegable)}
+                            className="toolbar-btn plus-btn"
+                            title="Añadir"
                         >
-                            <Shapes size={18} />
-                            <span className="btn-label">Diagrama</span>
+                            <Plus size={18} />
                         </button>
+
+                        {/* Menú desplegable */}
+                        {openMenuDesplegable && (
+                            <div className="dropdown-menu">
+                                {/*botón para insertar bloque de mermaid*/}
+                                <button
+                                    onClick={() => {
+                                        setShowMermaidModal(true);
+                                        setOpenMenuDesplegable(false);
+                                    }}
+                                    className="dropdown-item"
+                                >
+                                    <Shapes size={16} />
+                                    <span>Diagrama Mermaid</span>
+                                </button>
+
+                                <button
+                                    onClick={() => {
+                                        setShowCodeExecutor(true); // Nuevo estado
+                                        setOpenMenuDesplegable(false);
+                                    }}
+                                    className="dropdown-item"
+                                >
+                                    <Code2 size={16} />
+                                    <span>Bloque de Código Ejecutable</span>
+                                </button>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>
@@ -866,6 +915,20 @@ export default function Editor() {
                 onClose={() => setShowMermaidModal(false)}
                 onInsert={handleInsertMermaid}
             />
+
+            {showCodeExecutor && (
+                <div className="modal-overlay" onClick={() => setShowCodeExecutor(false)}>
+                    <div className="modal-content code-executor-modal" onClick={e => e.stopPropagation()}>
+                        <button
+                            className="modal-close"
+                            onClick={() => setShowCodeExecutor(false)}
+                        >
+                            ×
+                        </button>
+                        <CodeExecutor />
+                    </div>
+                </div>
+            )}
             {/*{errores.length > 0 && (
                 <div className="spellcheck-panel">
                     <h4>Errores encontrados ({errores.length})</h4>
