@@ -174,7 +174,7 @@ export default function Editor() {
     const menuDesplegableRef = useRef(null);
 
     //bloque de código
-    const [showCodeExecutor, setShowCodeExecutor] = useState(false);
+    //const [showCodeExecutor, setShowCodeExecutor] = useState(false);
 
 
     const editor = useEditor({
