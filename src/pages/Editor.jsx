@@ -14,7 +14,8 @@ import {
     AlignLeft, AlignCenter, AlignRight, AlignJustify,
     Highlighter,
     FileDown,
-    Shapes, Code2
+    Shapes, Code2,
+    Image as ImageIcon
 } from 'lucide-react';
 
 import Highlight from '@tiptap/extension-highlight';
@@ -26,17 +27,23 @@ import {
     obtenerDocumento,
     guardarDocumento,
     renombrarDocumento,
-    obtenerDocumentoPDF
+    obtenerDocumentoPDF,
+    subirImagenDocumento
 } from "../services/documentoService";
 //import * as tr from "y-prosemirror";
 
 import MermaidNode from '../extensions/MermaidNode';
 import MermaidInsertModal from '../components/MermaidInsertModal';
 
-//import CodeExecutor from '../components/CodeExecutor';
 import CodeExecutorNode from '../extensions/CodeExecutorNode';
 
+import {ResizableImage} from "../extensions/ResizableImage.js";
+
+
 export default function Editor() {
+
+    const API_URL = 'http://localhost:8080';
+
     const usuarioId = sessionStorage.getItem("usuario_id");
     const { carpeta_id, documento_id } = useParams();
     const [titulo, setTitulo] = useState("");
@@ -176,6 +183,34 @@ export default function Editor() {
     //bloque de código
     //const [showCodeExecutor, setShowCodeExecutor] = useState(false);
 
+    //bloque de imagen y audio
+    const fileInputRef = useRef(null);
+
+    const contenidoCargado = useRef(false);
+
+    //manejar el pegado de imágenes
+    const handlePaste = async (view, event) => {
+        const items = event.clipboardData?.items;
+
+        if (!items) return false;
+
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+
+            // Verificar si es una imagen
+            if (item.type.startsWith('image/')) {
+                event.preventDefault();
+
+                const file = item.getAsFile();
+                if (file) {
+                    await handleImageUpload(file);
+                }
+                return true; // Indica que manejamos el evento
+            }
+        }
+
+        return false; // Deja que el editor maneje otros tipos de pegado
+    };
 
     const editor = useEditor({
         extensions: [
@@ -187,15 +222,29 @@ export default function Editor() {
             Highlight.configure({
                 multicolor: true, // Permite múltiples colores
             }),
+            /*Image.configure({
+                inline: true,
+                allowBase64: false,
+                HTMLAttributes: {
+                    class: 'editor-image',
+                },
+            }),*/
             //SpellcheckExtension,
             MermaidNode,
             CodeExecutorNode,
+            ResizableImage,
         ],
-        content: contenidoInicial,
+        content: "",
         onUpdate: ({ editor }) => {
             /*const text = editor.getText()
                 .replace(/\s+/g, ' ')   // quitar espacios raros
                 .trim();*/
+
+            const html = editor.getHTML();
+            console.log('HTML a guardar:', html);
+            // Busca si data-align="right" está presente
+            console.log('Incluye data-align="right"?', html.includes('data-align="right"'));
+
 
             //guardar automático
             if (saveTimeout.current) {
@@ -237,6 +286,12 @@ export default function Editor() {
                 editor.view.dispatch(editor.state.tr);
             }, 3000); */
         },
+        editorProps: {
+            handlePaste: handlePaste,
+            attributes: {
+                class: 'prose prose-sm sm:prose lg:prose-lg xl:prose-2xl mx-auto focus:outline-none',
+            },
+        },
         /*editorProps: {
             attributes: {
                 spellcheck: "true",
@@ -252,6 +307,8 @@ export default function Editor() {
                 const data = await obtenerDocumento(usuarioId, carpeta_id, documento_id);
                 setTitulo(data.titulo);
                 setContenidoInicial(data.contenido || ""); // ✅ Vacío es válido
+                console.log('HTML recibido del backend:', data.contenido);
+                console.log('Incluye data-align="right"?', data.contenido?.includes('data-align="right"'));
             } catch (error) {
                 console.error(error);
             } finally {
@@ -268,6 +325,26 @@ export default function Editor() {
             editor.commands.setContent(contenidoInicial);
         }
     }, [contenidoInicial, editor]);
+
+    useEffect(() => {
+        if (editor && contenidoInicial && !contenidoCargado.current) {
+            console.log('Cargando contenido inicial:', contenidoInicial);
+
+            // Usar setContent con parseOptions para forzar re-parsing
+            editor.commands.setContent(contenidoInicial, false, {
+                parseOptions: {
+                    preserveWhitespace: 'full',
+                }
+            });
+
+            contenidoCargado.current = true;
+        }
+    }, [editor, contenidoInicial]);
+
+    useEffect(() => {
+        contenidoCargado.current = false;
+    }, [documento_id]);
+
 
     //Para garantizar que al cerrar el documento, se guarden los cambios
     useEffect(() => {
@@ -506,6 +583,48 @@ export default function Editor() {
         document.addEventListener("mousedown", handleClickOutside);
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
+
+
+
+    //manejar la subida de imagen
+    const handleImageUpload = async (file) => {
+        try {
+            const formData = new FormData();
+            formData.append('imagen', file);
+
+            // Llamar al servicio para subir la imagen
+            const response = await subirImagenDocumento(usuarioId, carpeta_id, documento_id, formData);
+
+            const imageUrl = response.ruta.startsWith('http')
+                ? response.ruta
+                : `${API_URL}${response.ruta}`;
+
+            console.log("imagenUrl: " + imageUrl + "  , response.ruta: " + response.ruta);
+            // Insertar la imagen en el editor con la URL devuelta
+            editor.chain().focus().setResizableImage({
+                src: imageUrl,  // ← Usar URL completa
+                alt: file.name,
+                width: 'auto',
+                height: 'auto',
+            }).run();
+
+        } catch (error) {
+            console.error("Error subiendo imagen:", error);
+            alert("Error al subir la imagen");
+        }
+    };
+
+    //manejar archivos seleccionados
+    const handleFileSelect = async (event) => {
+        const file = event.target.files[0];
+        if (file && file.type.startsWith('image/')) {
+            await handleImageUpload(file);
+        }
+        // Limpiar el input para permitir seleccionar la misma imagen nuevamente
+        event.target.value = '';
+    };
+
+
 
 
 
@@ -903,18 +1022,25 @@ export default function Editor() {
                                     className="dropdown-item"
                                 >
                                     <Code2 size={16} />
-                                    <span>Bloque de Código Ejecutable</span>
+                                    <span>Código Ejecutable</span>
                                 </button>
-                                {/*<button
-                                    onClick={() => {
-                                        setShowCodeExecutor(true); // Nuevo estado
-                                        setOpenMenuDesplegable(false);
-                                    }}
+
+                                {/*boton para insertar imagen */}
+                                <button
+                                    onClick={() => fileInputRef.current?.click()}
                                     className="dropdown-item"
+                                    title="Insertar imagen"
                                 >
-                                    <Code2 size={16} />
-                                    <span>Bloque de Código Ejecutable</span>
-                                </button>*/}
+                                    <ImageIcon size={18} />
+                                    <span>Subir Imagen</span>
+                                </button>
+                                <input
+                                    type="file"
+                                    ref={fileInputRef}
+                                    onChange={handleFileSelect}
+                                    accept="image/*"
+                                    style={{ display: 'none' }}
+                                />
                             </div>
                         )}
                     </div>

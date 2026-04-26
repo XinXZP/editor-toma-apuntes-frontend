@@ -110,3 +110,23 @@ export const guardarDocumento = async (usuarioId, carpetaId, documentoId, nuevoC
         throw error.response?.data || error.message;
     }
 };
+
+export const subirImagenDocumento = async (usuarioId, carpetaId, documentoId, formData) => {
+    try {
+        const response = await axios.post(
+            `${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+documentoId+'/imagen',
+                formData,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'multipart/form-data',
+                },
+            }
+        );
+        console.log(response.data);
+        return response.data;
+    } catch (error) {
+        console.error("Error subiendo imagen:", error);
+        throw error;
+    }
+};
