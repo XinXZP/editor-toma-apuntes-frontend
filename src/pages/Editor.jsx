@@ -15,7 +15,8 @@ import {
     Highlighter,
     FileDown,
     Shapes, Code2,
-    Image as ImageIcon
+    Image as ImageIcon,
+    Music, Mic, Upload, StopCircle, Play, Trash2
 } from 'lucide-react';
 
 import Highlight from '@tiptap/extension-highlight';
@@ -28,7 +29,7 @@ import {
     guardarDocumento,
     renombrarDocumento,
     obtenerDocumentoPDF,
-    subirImagenDocumento
+    subirImagenDocumento, subirAudioDocumento
 } from "../services/documentoService";
 //import * as tr from "y-prosemirror";
 
@@ -39,6 +40,7 @@ import CodeExecutorNode from '../extensions/CodeExecutorNode';
 
 import {ResizableImage} from "../extensions/ResizableImage.js";
 
+import { AudioNode } from "../extensions/AudioNode.js";
 
 export default function Editor() {
 
@@ -183,10 +185,21 @@ export default function Editor() {
     //bloque de código
     //const [showCodeExecutor, setShowCodeExecutor] = useState(false);
 
-    //bloque de imagen y audio
+    //bloque de imagen
     const fileInputRef = useRef(null);
-
     const contenidoCargado = useRef(false);
+
+
+    //bloque de audio
+    const [showAudioModal, setShowAudioModal] = useState(false);
+    const [isRecording, setIsRecording] = useState(false);
+    const [audioBlob, setAudioBlob] = useState(null);
+    const [audioURL, setAudioURL] = useState(null);
+    const [recordingTime, setRecordingTime] = useState(0);
+    const mediaRecorderRef = useRef(null);
+    const audioChunksRef = useRef([]);
+    const recordingTimerRef = useRef(null);
+    const audioInputRef = useRef(null);
 
     //manejar el pegado de imágenes
     const handlePaste = async (view, event) => {
@@ -233,6 +246,7 @@ export default function Editor() {
             MermaidNode,
             CodeExecutorNode,
             ResizableImage,
+            AudioNode,
         ],
         content: "",
         onUpdate: ({ editor }) => {
@@ -240,11 +254,11 @@ export default function Editor() {
                 .replace(/\s+/g, ' ')   // quitar espacios raros
                 .trim();*/
 
-            const html = editor.getHTML();
+            /*const html = editor.getHTML();
             console.log('HTML a guardar:', html);
             // Busca si data-align="right" está presente
             console.log('Incluye data-align="right"?', html.includes('data-align="right"'));
-
+            */
 
             //guardar automático
             if (saveTimeout.current) {
@@ -307,8 +321,8 @@ export default function Editor() {
                 const data = await obtenerDocumento(usuarioId, carpeta_id, documento_id);
                 setTitulo(data.titulo);
                 setContenidoInicial(data.contenido || ""); // ✅ Vacío es válido
-                console.log('HTML recibido del backend:', data.contenido);
-                console.log('Incluye data-align="right"?', data.contenido?.includes('data-align="right"'));
+                //console.log('HTML recibido del backend:', data.contenido);
+                //console.log('Incluye data-align="right"?', data.contenido?.includes('data-align="right"'));
             } catch (error) {
                 console.error(error);
             } finally {
@@ -328,7 +342,7 @@ export default function Editor() {
 
     useEffect(() => {
         if (editor && contenidoInicial && !contenidoCargado.current) {
-            console.log('Cargando contenido inicial:', contenidoInicial);
+            //console.log('Cargando contenido inicial:', contenidoInicial);
 
             // Usar setContent con parseOptions para forzar re-parsing
             editor.commands.setContent(contenidoInicial, false, {
@@ -599,7 +613,7 @@ export default function Editor() {
                 ? response.ruta
                 : `${API_URL}${response.ruta}`;
 
-            console.log("imagenUrl: " + imageUrl + "  , response.ruta: " + response.ruta);
+            //console.log("imagenUrl: " + imageUrl + "  , response.ruta: " + response.ruta);
             // Insertar la imagen en el editor con la URL devuelta
             editor.chain().focus().setResizableImage({
                 src: imageUrl,  // ← Usar URL completa
@@ -626,6 +640,222 @@ export default function Editor() {
 
 
 
+
+
+    // Subir audio desde archivo
+    const handleAudioUpload = async (file) => {
+        try {
+            const formData = new FormData();
+            formData.append('audio', file);
+
+            // Llamar al servicio para subir el audio
+            const response = await subirAudioDocumento(usuarioId, carpeta_id, documento_id, formData);
+
+            const audioUrl = response.ruta.startsWith('http')
+                ? response.ruta
+                : `${API_URL}${response.ruta}`;
+
+            console.log('URL del audio:', audioUrl);
+
+            // Insertar el audio en el editor
+            editor.chain().focus().setAudio({
+                src: audioUrl,
+                title: file.name,
+            }).run();
+
+        } catch (error) {
+            console.error("Error subiendo audio:", error);
+            alert("Error al subir el audio");
+        }
+    };
+
+    // Seleccionar archivo de audio
+    const handleAudioFileSelect = async (event) => {
+        const file = event.target.files[0];
+        if (file && file.type.startsWith('audio/')) {
+            await handleAudioUpload(file);
+        }
+        event.target.value = '';
+    };
+
+    // Iniciar grabación de audio
+    const startRecording = async () => {
+        try {
+            // 1. Obtener lista de micrófonos disponibles
+            await navigator.mediaDevices.getUserMedia({ audio: true }); // Pedir permiso primero
+            const devices = await navigator.mediaDevices.enumerateDevices();
+
+            const microphones = devices
+                .filter(d => d.kind === 'audioinput')
+                .map(d => ({
+                    deviceId: d.deviceId,
+                    label: d.label || 'Micrófono sin nombre'
+                }));
+
+            //console.log('Micrófonos disponibles:', microphones);
+
+            // 2. Buscar micrófono preferido por nombre
+            const preferredMics = [
+                { keyword: 'AudioRelay', label: 'AudioRelay' },
+                { keyword: 'DroidCam', label: 'DroidCam' },
+                { keyword: 'High Definition', label: 'Hardware' },
+                { keyword: 'communications', label: 'Comunicaciones' },
+                { keyword: 'default', label: 'Predeterminado' }
+            ];
+
+            let selectedMic = null;
+
+            for (const preferred of preferredMics) {
+                selectedMic = microphones.find(m =>
+                    m.label.toLowerCase().includes(preferred.keyword.toLowerCase())
+                );
+                if (selectedMic) {
+                    //console.log(`✅ Encontrado: ${preferred.label} - ${selectedMic.label}`);
+                    break;
+                }
+            }
+
+            // 3. Construir constraints
+            let constraints;
+            if (selectedMic) {
+                constraints = { audio: { deviceId: { exact: selectedMic.deviceId } } };
+            } else {
+                constraints = { audio: true }; // Cualquiera
+            }
+
+            // 4. Obtener stream con el micrófono elegido
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            //const track = stream.getAudioTracks()[0];
+            //console.log('Usando:', track.label);
+
+            const audioContext = new AudioContext();
+            const source = audioContext.createMediaStreamSource(stream);
+
+            const gainNode = audioContext.createGain();
+            gainNode.gain.value = 4.0;
+
+            const compressor = audioContext.createDynamicsCompressor();
+            compressor.threshold.value = -12;
+            compressor.knee.value = 30;
+            compressor.ratio.value = 12;
+            compressor.attack.value = 0.003;
+            compressor.release.value = 0.25;
+
+            source.connect(gainNode);
+            gainNode.connect(compressor);
+
+            const destination = audioContext.createMediaStreamDestination();
+            compressor.connect(destination);
+
+            const amplifiedStream = destination.stream;
+
+
+            const mediaRecorder = new MediaRecorder(amplifiedStream, {
+                mimeType: 'audio/webm;codecs=opus',
+                audioBitsPerSecond: 256000
+            });
+
+            mediaRecorderRef.current = mediaRecorder;
+            audioChunksRef.current = [];
+
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data.size > 0) {
+                    audioChunksRef.current.push(event.data);
+                }
+            };
+
+            mediaRecorder.onstop = () => {
+                const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+                const audioUrl = URL.createObjectURL(audioBlob);
+                setAudioBlob(audioBlob);
+                setAudioURL(audioUrl);
+
+                stream.getTracks().forEach(track => track.stop());
+                audioContext.close();
+            };
+
+            mediaRecorder.start();
+            setIsRecording(true);
+            setRecordingTime(0);
+
+            recordingTimerRef.current = setInterval(() => {
+                setRecordingTime(prev => prev + 1);
+            }, 1000);
+
+        } catch (error) {
+            console.error("Error:", error);
+            alert("No se pudo acceder al micrófono: " + error.message);
+        }
+    };
+
+    // Detener grabación
+    const stopRecording = () => {
+        if (mediaRecorderRef.current && isRecording) {
+            mediaRecorderRef.current.stop();
+            setIsRecording(false);
+
+            if (recordingTimerRef.current) {
+                clearInterval(recordingTimerRef.current);
+            }
+        }
+    };
+
+    // Subir audio grabado
+    const uploadRecordedAudio = async () => {
+        if (!audioBlob) return;
+
+        try {
+            const file = new File([audioBlob], `grabacion-${Date.now()}.webm`, { type: 'audio/webm' });
+            const formData = new FormData();
+            formData.append('audio', file);
+
+            const response = await subirAudioDocumento(usuarioId, carpeta_id, documento_id, formData);
+
+            const audioUrl = response.ruta.startsWith('http')
+                ? response.ruta
+                : `${API_URL}${response.ruta}`;
+
+            // Insertar el audio en el editor
+            editor.chain().focus().setAudio({
+                src: audioUrl,
+                title: 'Audio grabado',
+            }).run();
+
+            // Limpiar estado
+            setAudioBlob(null);
+            setAudioURL(null);
+            setRecordingTime(0);
+            setShowAudioModal(false);
+
+        } catch (error) {
+            console.error("Error subiendo audio grabado:", error);
+            alert("Error al subir el audio grabado");
+        }
+    };
+
+    // Cancelar grabación
+    const cancelRecording = () => {
+        if (mediaRecorderRef.current && isRecording) {
+            mediaRecorderRef.current.stop();
+        }
+        if (recordingTimerRef.current) {
+            clearInterval(recordingTimerRef.current);
+        }
+
+        // Limpiar estado
+        setIsRecording(false);
+        setAudioBlob(null);
+        setAudioURL(null);
+        setRecordingTime(0);
+        setShowAudioModal(false);
+    };
+
+    // Formatear tiempo de grabación (segundos → MM:SS)
+    const formatTime = (seconds) => {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    };
 
 
 
@@ -1026,7 +1256,7 @@ export default function Editor() {
                                 </button>
 
                                 {/*boton para insertar imagen */}
-                                <button
+                                     <button
                                     onClick={() => fileInputRef.current?.click()}
                                     className="dropdown-item"
                                     title="Insertar imagen"
@@ -1041,6 +1271,35 @@ export default function Editor() {
                                     accept="image/*"
                                     style={{ display: 'none' }}
                                 />
+
+                                {/* Subir Audio */}
+                                <button
+                                    onClick={() => {
+                                        audioInputRef.current?.click();
+                                    }}
+                                    className="dropdown-item"
+                                >
+                                    <Upload size={16} />
+                                    <span>Subir Audio</span>
+                                </button>
+                                <input
+                                    type="file"
+                                    ref={audioInputRef}
+                                    onChange={handleAudioFileSelect}
+                                    accept="audio/*"
+                                    style={{ display: 'none' }}
+                                />
+
+                                {/* grabar audio */}
+                                <button
+                                    onClick={() => {
+                                        setShowAudioModal(true);
+                                    }}
+                                    className="dropdown-item"
+                                >
+                                    <Mic size={16} />
+                                    <span>Grabar Audio</span>
+                                </button>
                             </div>
                         )}
                     </div>
@@ -1058,97 +1317,107 @@ export default function Editor() {
                 onInsert={handleInsertMermaid}
             />
 
-            {/*Modal del componente de código que no se creaba dentro del editor*/}
-            {/*{showCodeExecutor && (
-                <div className="modal-overlay" onClick={() => setShowCodeExecutor(false)}>
-                    <div className="modal-content code-executor-modal" onClick={e => e.stopPropagation()}>
-                        <button
-                            className="modal-close"
-                            onClick={() => setShowCodeExecutor(false)}
-                        >
-                            ×
-                        </button>
-                        <CodeExecutor />
+            {/* MODAL DE GRABACIÓN DE AUDIO */}
+            {showAudioModal && (
+                <div className="modal-overlay" onClick={cancelRecording}>
+                    <div className="audio-modal" onClick={e => e.stopPropagation()}>
+                        <div className="audio-modal-header">
+                            <h3>
+                                <Mic size={20} />
+                                Grabar Audio
+                            </h3>
+                            <button className="modal-close" onClick={cancelRecording}>
+                                ×
+                            </button>
+                        </div>
+
+                        <div className="audio-modal-body">
+                            {!audioBlob ? (
+                                /* Estado: Grabando o listo para grabar */
+                                <div className="recording-section">
+                                    <div className={`recording-indicator ${isRecording ? 'recording' : ''}`}>
+                                        <div className="recording-pulse"></div>
+                                        <Mic size={48} />
+                                    </div>
+
+                                    <div className="recording-timer">
+                                        {isRecording ? (
+                                            <span className="timer-active">{formatTime(recordingTime)}</span>
+                                        ) : (
+                                            <span className="timer-idle">00:00</span>
+                                        )}
+                                    </div>
+
+                                    <div className="recording-controls">
+                                        {!isRecording ? (
+                                            <button
+                                                className="btn-record-start"
+                                                onClick={startRecording}
+                                            >
+                                                <Mic size={20} />
+                                                Iniciar Grabación
+                                            </button>
+                                        ) : (
+                                            <button
+                                                className="btn-record-stop"
+                                                onClick={stopRecording}
+                                            >
+                                                <StopCircle size={20} />
+                                                Detener
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    {isRecording && (
+                                        <p className="recording-hint">
+                                            Grabando... Pulsa detener cuando termines
+                                        </p>
+                                    )}
+                                </div>
+                            ) : (
+                                /* Estado: Audio grabado, previsualización */
+                                <div className="preview-section">
+                                    <div className="preview-icon">
+                                        <Music size={48} />
+                                    </div>
+
+                                    <audio
+                                        controls
+                                        src={audioURL}
+                                        className="audio-preview"
+                                    />
+
+                                    <div className="preview-info">
+                                        <p>Duración: {formatTime(recordingTime)}</p>
+                                        <p>Tamaño: {(audioBlob.size / 1024).toFixed(1)} KB</p>
+                                    </div>
+
+                                    <div className="preview-controls">
+                                        <button
+                                            className="btn-discard"
+                                            onClick={() => {
+                                                setAudioBlob(null);
+                                                setAudioURL(null);
+                                                setRecordingTime(0);
+                                            }}
+                                        >
+                                            <Trash2 size={16} />
+                                            Descartar
+                                        </button>
+                                        <button
+                                            className="btn-upload"
+                                            onClick={uploadRecordedAudio}
+                                        >
+                                            <Upload size={16} />
+                                            Insertar en Documento
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
-            )}*/}
-            {/*{errores.length > 0 && (
-                <div className="spellcheck-panel">
-                    <h4>Errores encontrados ({errores.length})</h4>
-                    <ul>
-                        {errores.slice(0, 5).map((err, idx) => {
-                            const palabra = editor?.getText().substring(err.from, err.to);
-                            return (
-                                <li key={idx}>
-                                    <span className="error-word">"{palabra}"</span>
-                                    <div className="sugerencias">
-                                        {err.suggestions?.slice(0, 3).map((sug, i) => {
-                                            // ✅ CORRECCIÓN: sug puede ser string u objeto {value: string}
-                                            const suggestionText = typeof sug === 'object' ? sug.value : sug;
-
-                                            return (
-                                                <button
-                                                    key={i}
-                                                    onClick={() => {
-                                                        editor.chain()
-                                                            .focus()
-                                                            .setTextSelection({ from: err.from+1, to: err.to+1 })
-                                                            .insertContent(suggestionText)
-                                                            .run();
-                                                    }}
-                                                >
-                                                    {suggestionText}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </div>
-            )} */}
-            {/*{contextMenu && (
-                <div
-                    className="context-menu"
-                    style={{
-                        top: contextMenu.y,
-                        left: contextMenu.x,
-                        position: "fixed"
-                    }}
-                >
-                    {contextMenu.error.suggestions?.slice(0, 5).map((sug, i) => {
-                        const suggestionText =
-                            typeof sug === 'object' ? sug.value : sug;
-
-                        return (
-                            <button
-                                key={i}
-                                onClick={() => {
-                                    editor.chain()
-                                        .focus()
-                                        .setTextSelection({
-                                            from: contextMenu.error.from+1,
-                                            to: contextMenu.error.to+1
-                                        })
-                                        .insertContent(suggestionText)
-                                        .run();
-
-                                    setContextMenu(null);
-                                }}
-                            >
-                                {suggestionText}
-                            </button>
-                        );
-                    })}
-
-                    <div className="context-menu-divider"></div>
-
-                    <button onClick={() => setContextMenu(null)}>
-                        Ignorar
-                    </button>
-                </div>
-            )}*/}
+            )}
         </div>
     );
 }

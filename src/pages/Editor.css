@@ -1323,3 +1323,320 @@ body {
     outline: none;
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/*audio*/
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2000;
+    backdrop-filter: blur(4px);
+}
+
+.audio-modal {
+    background: white;
+    border-radius: 16px;
+    width: 90%;
+    max-width: 420px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+    overflow: hidden;
+    animation: modalIn 0.3s ease;
+}
+
+@keyframes modalIn {
+    from {
+        opacity: 0;
+        transform: translateY(20px) scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.audio-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 24px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.audio-modal-header h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: #1a1a1a;
+}
+
+.modal-close {
+    background: none;
+    border: none;
+    font-size: 24px;
+    color: #6b7280;
+    cursor: pointer;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    transition: all 0.2s;
+}
+
+.modal-close:hover {
+    background: #f3f4f6;
+    color: #1a1a1a;
+}
+
+.audio-modal-body {
+    padding: 32px 24px;
+}
+
+/* Sección de grabación */
+.recording-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+}
+
+.recording-indicator {
+    position: relative;
+    width: 100px;
+    height: 100px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #f3f4f6;
+    color: #6b7280;
+    transition: all 0.3s ease;
+}
+
+.recording-indicator.recording {
+    background: #fef2f2;
+    color: #ef4444;
+}
+
+.recording-pulse {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    border: 2px solid #ef4444;
+    opacity: 0;
+}
+
+.recording-indicator.recording .recording-pulse {
+    animation: pulse-ring 1.5s infinite;
+}
+
+@keyframes pulse-ring {
+    0% {
+        transform: scale(1);
+        opacity: 0.5;
+    }
+    100% {
+        transform: scale(1.5);
+        opacity: 0;
+    }
+}
+
+.recording-timer {
+    font-size: 36px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.timer-active {
+    color: #ef4444;
+}
+
+.timer-idle {
+    color: #9ca3af;
+}
+
+.recording-controls {
+    display: flex;
+    gap: 12px;
+}
+
+.btn-record-start,
+.btn-record-stop,
+.btn-discard,
+.btn-upload {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 24px;
+    border: none;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-record-start {
+    background: #ef4444;
+    color: white;
+}
+
+.btn-record-start:hover {
+    background: #dc2626;
+    transform: translateY(-1px);
+}
+
+.btn-record-stop {
+    background: #1f2937;
+    color: white;
+}
+
+.btn-record-stop:hover {
+    background: #374151;
+}
+
+.recording-hint {
+    color: #6b7280;
+    font-size: 13px;
+    margin: 0;
+}
+
+/* Sección de previsualización */
+.preview-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+}
+
+.preview-icon {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: #eff6ff;
+    color: #3b82f6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.audio-preview {
+    width: 100%;
+    height: 40px;
+}
+
+.preview-info {
+    text-align: center;
+    color: #6b7280;
+    font-size: 13px;
+}
+
+.preview-info p {
+    margin: 4px 0;
+}
+
+.preview-controls {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+}
+
+.btn-discard {
+    flex: 1;
+    background: #f3f4f6;
+    color: #4b5563;
+    justify-content: center;
+}
+
+.btn-discard:hover {
+    background: #e5e7eb;
+}
+
+.btn-upload {
+    flex: 2;
+    background: #3b82f6;
+    color: white;
+    justify-content: center;
+}
+
+.btn-upload:hover {
+    background: #2563eb;
+    transform: translateY(-1px);
+}
+
+
+
+
+
+
+
+
+
+
+
+
+/*nodo audio*/
+/* ===== NODO DE AUDIO ===== */
+.audio-node {
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin: 12px 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+}
+
+.audio-node:hover {
+    border-color: #3b82f6;
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.1);
+}
+
+.audio-node.ProseMirror-selectednode {
+    border-color: #3b82f6;
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+}
+
+.audio-player {
+    width: 100%;
+    height: 40px;
+}

@@ -123,10 +123,30 @@ export const subirImagenDocumento = async (usuarioId, carpetaId, documentoId, fo
                 },
             }
         );
-        console.log(response.data);
+        //console.log(response.data);
         return response.data;
     } catch (error) {
         console.error("Error subiendo imagen:", error);
         throw error;
     }
 };
+
+export const subirAudioDocumento = async (usuarioId, carpetaId, documentoId, formData) => {
+    try {
+        const response = await axios.post(
+            `${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+documentoId+'/audio',
+            formData,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'multipart/form-data',
+                },
+            }
+        );
+        console.log("llamada de subir audio: " + response.data);
+        return response.data;
+    } catch (error) {
+        console.error("Error subiendo audio:", error);
+        throw error;
+    }
+}
