@@ -16,7 +16,8 @@ import {
     FileDown,
     Shapes, Code2,
     Image as ImageIcon,
-    Music, Mic, Upload, StopCircle, Play, Trash2
+    Music, Mic, Upload, StopCircle, Trash2,
+    PenTool,
 } from 'lucide-react';
 
 import Highlight from '@tiptap/extension-highlight';
@@ -41,6 +42,8 @@ import CodeExecutorNode from '../extensions/CodeExecutorNode';
 import {ResizableImage} from "../extensions/ResizableImage.js";
 
 import { AudioNode } from "../extensions/AudioNode.js";
+
+import DrawingNode from '../extensions/DrawingNode';
 
 export default function Editor() {
 
@@ -247,6 +250,7 @@ export default function Editor() {
             CodeExecutorNode,
             ResizableImage,
             AudioNode,
+            DrawingNode,
         ],
         content: "",
         onUpdate: ({ editor }) => {
@@ -1299,6 +1303,18 @@ export default function Editor() {
                                 >
                                     <Mic size={16} />
                                     <span>Grabar Audio</span>
+                                </button>
+
+                                {/* dibujar dibujo */}
+                                <button
+                                    onClick={() => {
+                                        editor.chain().focus().setDrawing().run();
+                                        setOpenMenuDesplegable(false);
+                                    }}
+                                    className="dropdown-item"
+                                >
+                                    <PenTool size={16} />
+                                    <span>Dibujar</span>
                                 </button>
                             </div>
                         )}
