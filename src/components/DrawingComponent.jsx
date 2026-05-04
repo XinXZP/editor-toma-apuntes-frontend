@@ -2,13 +2,16 @@ import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { NodeViewWrapper } from '@tiptap/react';
 import {
     Pencil, Eraser, Trash2, Download, Maximize2, Minimize2,
-    Palette, Minus, X, GripVertical, Undo2, Redo2, Sigma
+    Palette, Minus, X, GripVertical, Undo2, Redo2, Sigma,
+    MousePointer2, PencilLine, Paintbrush
 } from 'lucide-react';
 import { recognizeShape, perfectShape } from '../extensions/shapeRecognizer';
 import FormulaInput from './FormulaInput';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import './DrawingComponent.css';
+
+import { createPortal } from 'react-dom';
 
 const COLORS = [
     '#000000', '#ef4444', '#f97316', '#eab308',
@@ -53,6 +56,7 @@ export default function DrawingComponent(props) {
 
     const canvasRef = useRef(null);
     const containerRef = useRef(null);
+    const formulaRefs = useRef(new Map()); // ✅ Refs para medir fórmulas reales
     const historyInitialized = useRef(false);
     const [isDrawing, setIsDrawing] = useState(false);
     const [currentStroke, setCurrentStroke] = useState(null);
@@ -69,6 +73,15 @@ export default function DrawingComponent(props) {
     const [formulaPlacementMode, setFormulaPlacementMode] = useState(false);
     const [pendingFormula, setPendingFormula] = useState(null);
 
+    // ✅ NUEVO: Modo selección dedicado
+    const [selectMode, setSelectMode] = useState(false);
+    const [selectedFormulaId, setSelectedFormulaId] = useState(null);
+    const [isDraggingFormula, setIsDraggingFormula] = useState(false);
+    const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+
+    // ✅ NUEVO: Edición de fórmula
+    const [editingFormula, setEditingFormula] = useState(null); // { id, formula }
+
     const {
         strokes = [],
         formulas = [],
@@ -80,8 +93,10 @@ export default function DrawingComponent(props) {
     } = node.attrs;
 
     const [history, setHistory] = useState(() => {
-        const initialState = { strokes: strokes || [], formulas: formulas || [] };
-        return [initialState];
+        const actions = [];
+        (strokes || []).forEach(s => actions.push({ type: 'stroke', data: s }));
+        (formulas || []).forEach(f => actions.push({ type: 'formula', data: f }));
+        return [actions];
     });
     const [historyIndex, setHistoryIndex] = useState(0);
 
@@ -91,16 +106,21 @@ export default function DrawingComponent(props) {
             return;
         }
 
-        const currentState = history[historyIndex];
-        const strokesMatch = JSON.stringify(currentState.strokes) === JSON.stringify(strokes || []);
-        const formulasMatch = JSON.stringify(currentState.formulas) === JSON.stringify(formulas || []);
+        const currentActions = history[historyIndex] || [];
+        const currentStrokes = currentActions.filter(a => a.type === 'stroke').map(a => a.data);
+        const currentFormulas = currentActions.filter(a => a.type === 'formula').map(a => a.data);
+
+        const strokesMatch = JSON.stringify(currentStrokes) === JSON.stringify(strokes || []);
+        const formulasMatch = JSON.stringify(currentFormulas) === JSON.stringify(formulas || []);
 
         if (!strokesMatch || !formulasMatch) {
-            const newState = { strokes: strokes || [], formulas: formulas || [] };
-            setHistory([newState]);
+            const actions = [];
+            (strokes || []).forEach(s => actions.push({ type: 'stroke', data: s }));
+            (formulas || []).forEach(f => actions.push({ type: 'formula', data: f }));
+            setHistory([actions]);
             setHistoryIndex(0);
         }
-    }, [strokes, formulas]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [strokes, formulas]);
 
     const canvasWidth = isExpanded
         ? Math.min(window.innerWidth - 100, MAX_EXPANDED_WIDTH, expandedWidth)
@@ -110,7 +130,7 @@ export default function DrawingComponent(props) {
         ? Math.min(window.innerHeight - 300, MAX_EXPANDED_HEIGHT, expandedHeight)
         : height;
 
-    // Dibujar solo trazos en el canvas (las fórmulas son HTML superpuestas)
+    // Dibujar trazos en el canvas
     useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -124,10 +144,11 @@ export default function DrawingComponent(props) {
         ctx.fillStyle = backgroundColor;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        (strokes || []).forEach(stroke => {
-            drawStrokeOnCanvas(ctx, stroke);
-        });
-    }, [strokes, backgroundColor, canvasWidth, canvasHeight]);
+        const currentActions = history[historyIndex] || [];
+        currentActions
+            .filter(a => a.type === 'stroke')
+            .forEach(action => drawStrokeOnCanvas(ctx, action.data));
+    }, [history, historyIndex, backgroundColor, canvasWidth, canvasHeight]);
 
     const getCoordinates = (e) => {
         const canvas = canvasRef.current;
@@ -150,23 +171,158 @@ export default function DrawingComponent(props) {
         };
     };
 
-    const startDrawing = useCallback((e) => {
-        if (formulaPlacementMode) return;
-        // No usar preventDefault en eventos táctiles pasivos
-        if (e.type !== 'touchstart') {
-            e.preventDefault();
-        }
-        const coords = getCoordinates(e);
-        setIsDrawing(true);
-        setCurrentStroke({
-            points: [coords],
-            color: tool === 'eraser' ? '#000000' : color,
-            width: brushSize,
-            tool: tool,
-        });
-    }, [tool, color, brushSize, formulaPlacementMode]);
+    // ✅ MEJORADO: Detectar fórmula usando dimensiones reales del DOM
+    const getFormulaAtPosition = useCallback((clientX, clientY) => {
+        const currentActions = history[historyIndex] || [];
+        const currentFormulas = currentActions
+            .filter(a => a.type === 'formula')
+            .map(a => a.data);
 
-    const draw = useCallback((e) => {
+        // Buscar de atrás hacia adelante (la más reciente primero)
+        for (let i = currentFormulas.length - 1; i >= 0; i--) {
+            const formula = currentFormulas[i];
+            const el = formulaRefs.current.get(formula.id);
+
+            if (el) {
+                const rect = el.getBoundingClientRect();
+                const wrapperRect = el.parentElement.getBoundingClientRect();
+
+                // Coordenadas relativas al wrapper del canvas
+                const relX = clientX - wrapperRect.left;
+                const relY = clientY - wrapperRect.top;
+
+                // Margen de tolerancia ampliado (10px alrededor)
+                const tolerance = 10;
+
+                if (
+                    relX >= rect.left - wrapperRect.left - tolerance &&
+                    relX <= rect.left - wrapperRect.left + rect.width + tolerance &&
+                    relY >= rect.top - wrapperRect.top - tolerance &&
+                    relY <= rect.top - wrapperRect.top + rect.height + tolerance
+                ) {
+                    return formula;
+                }
+            }
+        }
+        return null;
+    }, [history, historyIndex]);
+
+    // ✅ MEJORADO: Manejar mousedown en el wrapper completo (canvas + fórmulas)
+    const handleWrapperMouseDown = useCallback((e) => {
+        if (formulaPlacementMode) {
+            // Modo colocación: colocar fórmula
+            if (e.type !== 'touchstart') {
+                e.preventDefault();
+            }
+            e.stopPropagation();
+
+            const coords = getCoordinates(e);
+            const newFormula = {
+                id: Date.now(),
+                x: coords.x,
+                y: coords.y,
+                formula: pendingFormula,
+                color: color,
+                fontSize: 24,
+            };
+
+            const currentActions = history[historyIndex] || [];
+            const newActions = [...currentActions, { type: 'formula', data: newFormula }];
+
+            setHistory(prev => {
+                const newHistory = prev.slice(0, historyIndex + 1);
+                newHistory.push(newActions);
+                return newHistory;
+            });
+            setHistoryIndex(prev => prev + 1);
+
+            const newStrokes = newActions.filter(a => a.type === 'stroke').map(a => a.data);
+            const newFormulas = newActions.filter(a => a.type === 'formula').map(a => a.data);
+
+            updateAttributes({ strokes: newStrokes, formulas: newFormulas });
+
+            setFormulaPlacementMode(false);
+            setPendingFormula(null);
+            setShowFormulaInput(false);
+            return;
+        }
+
+        // Verificar si se hizo click sobre una fórmula
+        const clickedFormula = getFormulaAtPosition(e.clientX, e.clientY);
+
+        if (clickedFormula) {
+            if (e.type !== 'touchstart') {
+                e.preventDefault();
+            }
+            e.stopPropagation();
+
+            if (selectMode) {
+                // Modo selección: seleccionar fórmula
+                setSelectedFormulaId(clickedFormula.id);
+                setIsDraggingFormula(true);
+                setDragOffset({
+                    x: getCoordinates(e).x - clickedFormula.x,
+                    y: getCoordinates(e).y - clickedFormula.y,
+                });
+            }
+            return;
+        }
+
+        // Si no es fórmula y no estamos en modo selección, empezar a dibujar
+        if (!selectMode) {
+            setSelectedFormulaId(null);
+            if (e.type !== 'touchstart') {
+                e.preventDefault();
+            }
+            const strokeCoords = getCoordinates(e);
+            setIsDrawing(true);
+            setCurrentStroke({
+                points: [strokeCoords],
+                color: tool === 'eraser' ? '#000000' : color,
+                width: brushSize,
+                tool: tool,
+            });
+        } else {
+            // Modo selección pero click en vacío: deseleccionar
+            setSelectedFormulaId(null);
+        }
+    }, [formulaPlacementMode, selectMode, tool, color, brushSize, pendingFormula, history, historyIndex, getFormulaAtPosition, updateAttributes]);
+
+    const handleWrapperMouseMove = useCallback((e) => {
+        // Arrastrar fórmula seleccionada
+        if (isDraggingFormula && selectedFormulaId && selectMode) {
+            if (e.type !== 'touchmove') {
+                e.preventDefault();
+            }
+            const coords = getCoordinates(e);
+            const newX = coords.x - dragOffset.x;
+            const newY = coords.y - dragOffset.y;
+
+            const currentActions = history[historyIndex] || [];
+            const newActions = currentActions.map(action => {
+                if (action.type === 'formula' && action.data.id === selectedFormulaId) {
+                    return {
+                        type: 'formula',
+                        data: { ...action.data, x: newX, y: newY }
+                    };
+                }
+                return action;
+            });
+
+            setHistory(prev => {
+                const newHistory = prev.slice(0, historyIndex + 1);
+                newHistory.push(newActions);
+                return newHistory;
+            });
+            setHistoryIndex(prev => prev + 1);
+
+            const newStrokes = newActions.filter(a => a.type === 'stroke').map(a => a.data);
+            const newFormulas = newActions.filter(a => a.type === 'formula').map(a => a.data);
+            updateAttributes({ strokes: newStrokes, formulas: newFormulas });
+            return;
+        }
+
+        // Dibujar
         if (!isDrawing || !currentStroke) return;
         if (e.type !== 'touchmove') {
             e.preventDefault();
@@ -199,9 +355,14 @@ export default function DrawingComponent(props) {
         ctx.lineTo(currentPoint.x, currentPoint.y);
         ctx.stroke();
         ctx.globalCompositeOperation = 'source-over';
-    }, [isDrawing, currentStroke]);
+    }, [isDrawing, currentStroke, isDraggingFormula, selectedFormulaId, selectMode, dragOffset, history, historyIndex, updateAttributes]);
 
-    const stopDrawing = useCallback(() => {
+    const handleWrapperMouseUp = useCallback(() => {
+        if (isDraggingFormula) {
+            setIsDraggingFormula(false);
+            return;
+        }
+
         if (!isDrawing || !currentStroke) return;
 
         setIsDrawing(false);
@@ -219,62 +380,98 @@ export default function DrawingComponent(props) {
             }
         }
 
-        const newStrokes = [...(strokes || []), finalStroke];
-        const currentFormulas = formulas || [];
+        const currentActions = history[historyIndex] || [];
+        const newActions = [...currentActions, { type: 'stroke', data: finalStroke }];
 
         setHistory(prev => {
             const newHistory = prev.slice(0, historyIndex + 1);
-            newHistory.push({ strokes: newStrokes, formulas: currentFormulas });
+            newHistory.push(newActions);
             return newHistory;
         });
         setHistoryIndex(prev => prev + 1);
 
-        updateAttributes({ strokes: newStrokes });
+        const newStrokes = newActions.filter(a => a.type === 'stroke').map(a => a.data);
+        const newFormulas = newActions.filter(a => a.type === 'formula').map(a => a.data);
+
+        updateAttributes({ strokes: newStrokes, formulas: newFormulas });
         setCurrentStroke(null);
-    }, [isDrawing, currentStroke, strokes, formulas, updateAttributes, historyIndex, shapeRecognitionEnabled, tool]);
+    }, [isDrawing, currentStroke, isDraggingFormula, history, historyIndex, shapeRecognitionEnabled, tool, updateAttributes]);
 
-    const handleCanvasClick = useCallback((e) => {
-        if (!formulaPlacementMode || !pendingFormula) return;
-        if (e.type !== 'touchstart') {
-            e.preventDefault();
+    // ✅ NUEVO: Editar fórmula seleccionada
+    const editSelectedFormula = useCallback(() => {
+        if (!selectedFormulaId) return;
+
+        const currentActions = history[historyIndex] || [];
+        const formula = currentActions
+            .filter(a => a.type === 'formula')
+            .map(a => a.data)
+            .find(f => f.id === selectedFormulaId);
+
+        if (formula) {
+            setEditingFormula({ id: formula.id, formula: formula.formula });
+            setShowFormulaInput(true);
         }
-        e.stopPropagation();
+    }, [selectedFormulaId, history, historyIndex]);
 
-        const coords = getCoordinates(e);
-        const newFormula = {
-            id: Date.now(),
-            x: coords.x,
-            y: coords.y,
-            formula: pendingFormula,
-            color: color,
-            fontSize: 24,
-        };
+    // ✅ NUEVO: Guardar fórmula editada
+    const handleFormulaUpdate = useCallback((newLatex) => {
+        if (!editingFormula) return;
 
-        const currentStrokes = strokes || [];
-        const newFormulas = [...(formulas || []), newFormula];
+        const currentActions = history[historyIndex] || [];
+        const newActions = currentActions.map(action => {
+            if (action.type === 'formula' && action.data.id === editingFormula.id) {
+                return {
+                    type: 'formula',
+                    data: { ...action.data, formula: newLatex }
+                };
+            }
+            return action;
+        });
 
         setHistory(prev => {
             const newHistory = prev.slice(0, historyIndex + 1);
-            newHistory.push({ strokes: currentStrokes, formulas: newFormulas });
+            newHistory.push(newActions);
             return newHistory;
         });
         setHistoryIndex(prev => prev + 1);
 
-        updateAttributes({ formulas: newFormulas });
+        const newStrokes = newActions.filter(a => a.type === 'stroke').map(a => a.data);
+        const newFormulas = newActions.filter(a => a.type === 'formula').map(a => a.data);
 
-        setFormulaPlacementMode(false);
-        setPendingFormula(null);
+        updateAttributes({ strokes: newStrokes, formulas: newFormulas });
+        setEditingFormula(null);
         setShowFormulaInput(false);
+        setSelectedFormulaId(null);
+    }, [editingFormula, history, historyIndex, updateAttributes]);
 
-        if (canvasRef.current) {
-            canvasRef.current.style.cursor = tool === 'eraser' ? 'cell' : 'crosshair';
-        }
-    }, [formulaPlacementMode, pendingFormula, strokes, formulas, color, updateAttributes, historyIndex, tool]);
+    const deleteSelectedFormula = useCallback(() => {
+        if (!selectedFormulaId) return;
+
+        const currentActions = history[historyIndex] || [];
+        const newActions = currentActions.filter(action =>
+            !(action.type === 'formula' && action.data.id === selectedFormulaId)
+        );
+
+        setHistory(prev => {
+            const newHistory = prev.slice(0, historyIndex + 1);
+            newHistory.push(newActions);
+            return newHistory;
+        });
+        setHistoryIndex(prev => prev + 1);
+
+        const newStrokes = newActions.filter(a => a.type === 'stroke').map(a => a.data);
+        const newFormulas = newActions.filter(a => a.type === 'formula').map(a => a.data);
+
+        updateAttributes({ strokes: newStrokes, formulas: newFormulas });
+        setSelectedFormulaId(null);
+    }, [selectedFormulaId, history, historyIndex, updateAttributes]);
 
     const handleFormulaInsert = useCallback((latex) => {
         setPendingFormula(latex);
         setShowFormulaInput(false);
         setFormulaPlacementMode(true);
+        setSelectMode(false);
+        setSelectedFormulaId(null);
         if (canvasRef.current) {
             canvasRef.current.style.cursor = 'copy';
         }
@@ -285,66 +482,66 @@ export default function DrawingComponent(props) {
         setPendingFormula(null);
         setShowFormulaInput(false);
         if (canvasRef.current) {
-            canvasRef.current.style.cursor = tool === 'eraser' ? 'cell' : 'crosshair';
+            canvasRef.current.style.cursor = 'crosshair';
         }
-    }, [tool]);
+    }, []);
 
     const handleUndo = useCallback(() => {
         if (historyIndex <= 0) return;
         const newIndex = historyIndex - 1;
-        const state = history[newIndex];
+        const actions = history[newIndex] || [];
         setHistoryIndex(newIndex);
-        updateAttributes({
-            strokes: state.strokes,
-            formulas: state.formulas,
-        });
+        setSelectedFormulaId(null);
+
+        const newStrokes = actions.filter(a => a.type === 'stroke').map(a => a.data);
+        const newFormulas = actions.filter(a => a.type === 'formula').map(a => a.data);
+
+        updateAttributes({ strokes: newStrokes, formulas: newFormulas });
     }, [historyIndex, history, updateAttributes]);
 
     const handleRedo = useCallback(() => {
         if (historyIndex >= history.length - 1) return;
         const newIndex = historyIndex + 1;
-        const state = history[newIndex];
+        const actions = history[newIndex] || [];
         setHistoryIndex(newIndex);
-        updateAttributes({
-            strokes: state.strokes,
-            formulas: state.formulas,
-        });
+        setSelectedFormulaId(null);
+
+        const newStrokes = actions.filter(a => a.type === 'stroke').map(a => a.data);
+        const newFormulas = actions.filter(a => a.type === 'formula').map(a => a.data);
+
+        updateAttributes({ strokes: newStrokes, formulas: newFormulas });
     }, [historyIndex, history, updateAttributes]);
 
     const clearCanvas = useCallback(() => {
         setHistory(prev => {
             const newHistory = prev.slice(0, historyIndex + 1);
-            newHistory.push({ strokes: [], formulas: [] });
+            newHistory.push([]);
             return newHistory;
         });
         setHistoryIndex(prev => prev + 1);
+        setSelectedFormulaId(null);
         updateAttributes({ strokes: [], formulas: [] });
     }, [historyIndex, updateAttributes]);
 
     const undoLastStroke = useCallback(() => {
-        const currentStrokes = strokes || [];
-        const currentFormulas = formulas || [];
+        const currentActions = history[historyIndex] || [];
+        if (currentActions.length === 0) return;
 
-        if (currentStrokes.length === 0 && currentFormulas.length === 0) return;
-
-        let newStrokes = currentStrokes;
-        let newFormulas = currentFormulas;
-
-        if (currentFormulas.length > 0) {
-            newFormulas = currentFormulas.slice(0, -1);
-        } else if (currentStrokes.length > 0) {
-            newStrokes = currentStrokes.slice(0, -1);
-        }
+        const newActions = currentActions.slice(0, -1);
 
         setHistory(prev => {
             const newHistory = prev.slice(0, historyIndex + 1);
-            newHistory.push({ strokes: newStrokes, formulas: newFormulas });
+            newHistory.push(newActions);
             return newHistory;
         });
         setHistoryIndex(prev => prev + 1);
+        setSelectedFormulaId(null);
+
+        const newStrokes = newActions.filter(a => a.type === 'stroke').map(a => a.data);
+        const newFormulas = newActions.filter(a => a.type === 'formula').map(a => a.data);
 
         updateAttributes({ strokes: newStrokes, formulas: newFormulas });
-    }, [strokes, formulas, historyIndex, updateAttributes]);
+    }, [history, historyIndex, updateAttributes]);
 
     const downloadImage = () => {
         const canvas = canvasRef.current;
@@ -360,6 +557,8 @@ export default function DrawingComponent(props) {
         setShowColorPicker(false);
         setShowSizePicker(false);
         setShowFormulaInput(false);
+        setSelectedFormulaId(null);
+        setSelectMode(false);
         cancelFormulaPlacement();
     };
 
@@ -385,12 +584,29 @@ export default function DrawingComponent(props) {
                 }
                 if (showFormulaInput) {
                     setShowFormulaInput(false);
+                    setEditingFormula(null);
                 }
+                setSelectedFormulaId(null);
+                setSelectMode(false);
             }
         };
         document.addEventListener('keydown', handleEscape);
         return () => document.removeEventListener('keydown', handleEscape);
     }, [isExpanded, formulaPlacementMode, showFormulaInput, cancelFormulaPlacement]);
+
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if ((e.key === 'Delete' || e.key === 'Backspace') && selectedFormulaId && !showFormulaInput) {
+                e.preventDefault();
+                deleteSelectedFormula();
+            }
+        };
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [selectedFormulaId, deleteSelectedFormula, showFormulaInput]);
+
+    const currentActions = history[historyIndex] || [];
+    const currentFormulas = currentActions.filter(a => a.type === 'formula').map(a => a.data);
 
     return (
         <NodeViewWrapper className={`drawing-node-wrapper ${selected ? 'selected' : ''}`}>
@@ -398,11 +614,19 @@ export default function DrawingComponent(props) {
                 <div className="drawing-expanded-overlay" onClick={() => setIsExpanded(false)} />
             )}
 
-            {showFormulaInput && (
-                <FormulaInput
-                    onInsert={handleFormulaInsert}
-                    onClose={() => setShowFormulaInput(false)}
-                />
+            {/* Panel de fórmulas: inserción o edición */}
+            {showFormulaInput && createPortal(
+                <div className="formula-input-overlay">
+                    <FormulaInput
+                        initialValue={editingFormula?.formula || ''}
+                        onInsert={editingFormula ? handleFormulaUpdate : handleFormulaInsert}
+                        onClose={() => {
+                            setShowFormulaInput(false);
+                            setEditingFormula(null);
+                        }}
+                    />
+                </div>,
+                document.body
             )}
 
             {formulaPlacementMode && (
@@ -426,10 +650,26 @@ export default function DrawingComponent(props) {
                             <GripVertical size={16} />
                         </div>
 
+                        {/* ✅ NUEVO: Botón modo selección */}
                         <button
-                            className={`tool-btn ${tool === 'pen' ? 'active' : ''}`}
+                            className={`tool-btn ${selectMode ? 'active' : ''}`}
+                            onClick={() => {
+                                setSelectMode(!selectMode);
+                                setSelectedFormulaId(null);
+                                setTool('pen');
+                                cancelFormulaPlacement();
+                            }}
+                            title={selectMode ? 'Modo selección: ON' : 'Modo selección'}
+                        >
+                            <MousePointer2 size={16} />
+                        </button>
+
+                        <button
+                            className={`tool-btn ${tool === 'pen' && !selectMode ? 'active' : ''}`}
                             onClick={() => {
                                 setTool('pen');
+                                setSelectMode(false);
+                                setSelectedFormulaId(null);
                                 cancelFormulaPlacement();
                             }}
                             title="Lápiz"
@@ -440,6 +680,8 @@ export default function DrawingComponent(props) {
                             className={`tool-btn ${tool === 'eraser' ? 'active' : ''}`}
                             onClick={() => {
                                 setTool('eraser');
+                                setSelectMode(false);
+                                setSelectedFormulaId(null);
                                 cancelFormulaPlacement();
                             }}
                             title="Borrador"
@@ -551,18 +793,38 @@ export default function DrawingComponent(props) {
                         <button
                             className="tool-btn"
                             onClick={undoLastStroke}
-                            disabled={(strokes || []).length === 0 && (formulas || []).length === 0}
-                            title="Eliminar último"
+                            disabled={currentActions.length === 0}
+                            title="Eliminar último elemento"
                         >
                             <Minus size={16} />
                         </button>
+
+                        {/* ✅ Botón editar fórmula */}
+                        <button
+                            className={`tool-btn ${selectedFormulaId ? 'active' : ''}`}
+                            onClick={editSelectedFormula}
+                            disabled={!selectedFormulaId}
+                            title="Editar fórmula seleccionada"
+                        >
+                            <PencilLine size={16} />
+                        </button>
+
+                        <button
+                            className={`tool-btn danger ${selectedFormulaId ? 'active' : ''}`}
+                            onClick={deleteSelectedFormula}
+                            disabled={!selectedFormulaId}
+                            title="Eliminar fórmula seleccionada (Supr)"
+                        >
+                            <X size={16} />
+                        </button>
+
                         <button
                             className="tool-btn danger"
                             onClick={clearCanvas}
-                            disabled={(strokes || []).length === 0 && (formulas || []).length === 0}
+                            disabled={currentActions.length === 0}
                             title="Limpiar todo"
                         >
-                            <Trash2 size={16} />
+                            <Paintbrush size={16} />
                         </button>
 
                         <div className="toolbar-divider"></div>
@@ -574,6 +836,8 @@ export default function DrawingComponent(props) {
                                     cancelFormulaPlacement();
                                 } else {
                                     setShowFormulaInput(!showFormulaInput);
+                                    setSelectMode(false);
+                                    setSelectedFormulaId(null);
                                     setShowColorPicker(false);
                                     setShowSizePicker(false);
                                 }
@@ -627,48 +891,69 @@ export default function DrawingComponent(props) {
                             onClick={deleteNode}
                             title="Eliminar bloque"
                         >
-                            <X size={16} />
+                            <Trash2 size={16} />
                         </button>
                     </div>
                 </div>
 
-                {/* ✅ Canvas + Fórmulas HTML superpuestas */}
-                <div className="canvas-wrapper" style={{ position: 'relative' }}>
+                {/* Indicador de modo */}
+                {selectMode && (
+                    <div className="mode-indicator">
+                        <span>Modo selección</span>
+                        {selectedFormulaId ? (
+                            <span className="mode-hint">· Click para arrastrar · Doble click para editar · Supr para eliminar</span>
+                        ) : (
+                            <span className="mode-hint">· Click en una fórmula para seleccionar</span>
+                        )}
+                    </div>
+                )}
+
+                <div
+                    className="canvas-wrapper"
+                    style={{ position: 'relative', cursor: selectMode ? 'default' : (formulaPlacementMode ? 'copy' : (tool === 'eraser' ? 'cell' : 'crosshair')) }}
+                    onMouseDown={handleWrapperMouseDown}
+                    onMouseMove={handleWrapperMouseMove}
+                    onMouseUp={handleWrapperMouseUp}
+                    onMouseLeave={handleWrapperMouseUp}
+                    onTouchStart={handleWrapperMouseDown}
+                    onTouchMove={handleWrapperMouseMove}
+                    onTouchEnd={handleWrapperMouseUp}
+                >
                     <canvas
                         ref={canvasRef}
                         width={canvasWidth}
                         height={canvasHeight}
-                        onMouseDown={formulaPlacementMode ? handleCanvasClick : startDrawing}
-                        onMouseMove={draw}
-                        onMouseUp={stopDrawing}
-                        onMouseLeave={stopDrawing}
-                        onTouchStart={formulaPlacementMode ? handleCanvasClick : startDrawing}
-                        onTouchMove={draw}
-                        onTouchEnd={stopDrawing}
                         className="drawing-canvas"
                         style={{
                             width: canvasWidth,
                             height: canvasHeight,
-                            cursor: formulaPlacementMode
-                                ? 'copy'
-                                : (tool === 'eraser' ? 'cell' : 'crosshair'),
                         }}
                     />
 
-                    {/* ✅ Fórmulas como HTML posicionado absolutamente sobre el canvas */}
-                    {(formulas || []).map((formula) => (
+                    {/* Fórmulas con ref para medición real */}
+                    {currentFormulas.map((formula) => (
                         <div
                             key={formula.id}
-                            className="canvas-formula"
+                            ref={el => {
+                                if (el) formulaRefs.current.set(formula.id, el);
+                            }}
+                            className={`canvas-formula ${selectedFormulaId === formula.id ? 'selected' : ''}`}
                             style={{
                                 position: 'absolute',
                                 left: formula.x,
                                 top: formula.y,
                                 color: formula.color || '#000000',
                                 fontSize: `${formula.fontSize || 24}px`,
-                                pointerEvents: 'none', // No interceptar clicks
+                                pointerEvents: 'none',
                                 userSelect: 'none',
                                 zIndex: 10,
+                            }}
+                            onDoubleClick={(e) => {
+                                if (selectMode) {
+                                    e.stopPropagation();
+                                    setSelectedFormulaId(formula.id);
+                                    editSelectedFormula();
+                                }
                             }}
                             dangerouslySetInnerHTML={{
                                 __html: katex.renderToString(formula.formula, {
@@ -681,7 +966,10 @@ export default function DrawingComponent(props) {
                 </div>
 
                 <div className="drawing-footer">
-                    <span>{(strokes || []).length} trazos · {(formulas || []).length} fórmulas</span>
+                    <span>
+                        {currentActions.filter(a => a.type === 'stroke').length} trazos · {' '}
+                        {currentActions.filter(a => a.type === 'formula').length} fórmulas
+                    </span>
                     <span>{canvasWidth} × {canvasHeight} px</span>
                 </div>
             </div>

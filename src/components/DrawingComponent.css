@@ -277,6 +277,13 @@
     animation: fadeIn 0.2s ease;
 }
 
+.formula-input-modal {
+    background: white;
+    border-radius: 8px;
+    padding: 20px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+}
+
 .formula-input-panel {
     background: #ffffff;
     border-radius: 16px;
@@ -567,3 +574,4 @@
         grid-template-columns: 1fr;
     }
 }
+
