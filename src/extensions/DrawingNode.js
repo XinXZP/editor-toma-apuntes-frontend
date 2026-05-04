@@ -31,9 +31,25 @@ export const DrawingNode = Node.create({
                     };
                 },
             },
-            //  TAMAÑO NORMAL: se guarda como número, se lee como número
+            // ✅ NUEVO: Atributo para fórmulas matemáticas
+            formulas: {
+                default: [],
+                parseHTML: (element) => {
+                    try {
+                        const data = element.getAttribute('data-formulas');
+                        return data ? JSON.parse(decodeURIComponent(data)) : [];
+                    } catch {
+                        return [];
+                    }
+                },
+                renderHTML: (attributes) => {
+                    return {
+                        'data-formulas': encodeURIComponent(JSON.stringify(attributes.formulas || [])),
+                    };
+                },
+            },
             width: {
-                default: 730, // 850 - 60*2 (padding del papel) = 730px útiles
+                default: 730,
                 parseHTML: (element) => {
                     const val = element.getAttribute('data-width');
                     return val ? parseInt(val) : 730;
@@ -42,7 +58,6 @@ export const DrawingNode = Node.create({
                     'data-width': attributes.width,
                 }),
             },
-            // ALTURA NORMAL
             height: {
                 default: 400,
                 parseHTML: (element) => {
@@ -53,7 +68,6 @@ export const DrawingNode = Node.create({
                     'data-height': attributes.height,
                 }),
             },
-            // ✅ TAMAÑO EXPANDIDO (separado del normal para no perderlo)
             expandedWidth: {
                 default: 1100,
                 parseHTML: (element) => {
@@ -81,10 +95,9 @@ export const DrawingNode = Node.create({
                     'data-bg': attributes.backgroundColor,
                 }),
             },
-            // ✅ Guardar si está expandido (opcional, se resetea al recargar)
             isExpanded: {
                 default: false,
-                parseHTML: () => false, // Siempre empieza contraído
+                parseHTML: () => false,
                 renderHTML: () => ({}),
             },
         };
@@ -98,8 +111,7 @@ export const DrawingNode = Node.create({
         ];
     },
 
-    renderHTML({ HTMLAttributes, node }) {
-        // ✅ Asegurar que TODOS los atributos se guarden en el HTML
+    renderHTML({ HTMLAttributes }) {
         return [
             'div',
             mergeAttributes(HTMLAttributes, {
@@ -123,10 +135,11 @@ export const DrawingNode = Node.create({
                             type: this.name,
                             attrs: {
                                 strokes: [],
-                                width: 730,        // ← Tamaño por defecto (ajusta al papel)
-                                height: 400,       // ← Altura por defecto
-                                expandedWidth: 1100,  // ← Tamaño expandido
-                                expandedHeight: 700,  // ← Altura expandida
+                                formulas: [], // ✅ NUEVO
+                                width: 730,
+                                height: 400,
+                                expandedWidth: 1100,
+                                expandedHeight: 700,
                                 backgroundColor: '#ffffff',
                                 isExpanded: false,
                                 ...attrs,

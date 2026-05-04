@@ -17,7 +17,7 @@ import {
     Shapes, Code2,
     Image as ImageIcon,
     Music, Mic, Upload, StopCircle, Trash2,
-    PenTool,
+    PenTool, FunctionSquare
 } from 'lucide-react';
 
 import Highlight from '@tiptap/extension-highlight';
@@ -44,6 +44,8 @@ import {ResizableImage} from "../extensions/ResizableImage.js";
 import { AudioNode } from "../extensions/AudioNode.js";
 
 import DrawingNode from '../extensions/DrawingNode';
+
+import MathDrawingNode from '../extensions/MathDrawingNode';
 
 export default function Editor() {
 
@@ -251,6 +253,7 @@ export default function Editor() {
             ResizableImage,
             AudioNode,
             DrawingNode,
+            //MathDrawingNode,
         ],
         content: "",
         onUpdate: ({ editor }) => {
@@ -1306,7 +1309,7 @@ export default function Editor() {
                                 </button>
 
                                 {/* dibujar dibujo */}
-                                <button
+                                { <button
                                     onClick={() => {
                                         editor.chain().focus().setDrawing().run();
                                         setOpenMenuDesplegable(false);
@@ -1315,7 +1318,18 @@ export default function Editor() {
                                 >
                                     <PenTool size={16} />
                                     <span>Dibujar</span>
-                                </button>
+                                </button> }
+                                {/*
+                                <button
+                                    onClick={() => {
+                                        editor.chain().focus().setMathDrawing().run();
+                                        setOpenMenuDesplegable(false);
+                                    }}
+                                    className="dropdown-item"
+                                >
+                                    <FunctionSquare size={16} />
+                                    <span>Dibujo Matemático</span>
+                                </button> */}
                             </div>
                         )}
                     </div>
