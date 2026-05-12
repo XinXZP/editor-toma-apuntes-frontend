@@ -45,7 +45,9 @@ import { AudioNode } from "../extensions/AudioNode.js";
 
 import DrawingNode from '../extensions/DrawingNode';
 
-import MathDrawingNode from '../extensions/MathDrawingNode';
+import { SpreadsheetNode } from '../extensions/SpreadsheetNode';
+import { FileSpreadsheet } from 'lucide-react';
+
 
 export default function Editor() {
 
@@ -206,6 +208,8 @@ export default function Editor() {
     const recordingTimerRef = useRef(null);
     const audioInputRef = useRef(null);
 
+
+
     //manejar el pegado de imágenes
     const handlePaste = async (view, event) => {
         const items = event.clipboardData?.items;
@@ -253,6 +257,7 @@ export default function Editor() {
             ResizableImage,
             AudioNode,
             DrawingNode,
+            SpreadsheetNode,
             //MathDrawingNode,
         ],
         content: "",
@@ -877,7 +882,6 @@ export default function Editor() {
 
 
 
-
     if (cargando) {
         return <p>Cargando documento...</p>;
     }
@@ -1330,6 +1334,18 @@ export default function Editor() {
                                     <FunctionSquare size={16} />
                                     <span>Dibujo Matemático</span>
                                 </button> */}
+
+                                {/*Hoja de cálculo*/}
+                                <button
+                                    onClick={() => {
+                                        editor.chain().focus().setSpreadsheet().run();
+                                        setOpenMenuDesplegable(false);
+                                    }}
+                                    className="dropdown-item"
+                                >
+                                    <FileSpreadsheet size={16} />
+                                    <span>Hoja de Cálculo</span>
+                                </button>
                             </div>
                         )}
                     </div>
