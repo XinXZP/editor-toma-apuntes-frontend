@@ -168,6 +168,18 @@ export default function DrawingComponent(props) {
         return {
             x: (clientX - rect.left) * scaleX,
             y: (clientY - rect.top) * scaleY,
+            canvasWidth: canvas.width,
+            canvasHeight: canvas.height,
+        };
+    };
+
+    const normalizeToExpanded = (x, y, currentWidth, currentHeight) => {
+        const targetWidth = node.attrs.expandedWidth || EXPANDED_WIDTH;
+        const targetHeight = node.attrs.expandedHeight || EXPANDED_HEIGHT;
+
+        return {
+            x: (x / currentWidth) * targetWidth,
+            y: (y / currentHeight) * targetHeight,
         };
     };
 
@@ -217,10 +229,16 @@ export default function DrawingComponent(props) {
             e.stopPropagation();
 
             const coords = getCoordinates(e);
+            const normalized = normalizeToExpanded(
+                coords.x,
+                coords.y,
+                coords.canvasWidth,
+                coords.canvasHeight
+            );
             const newFormula = {
                 id: Date.now(),
-                x: coords.x,
-                y: coords.y,
+                x: normalized.x,
+                y: normalized.y,
                 formula: pendingFormula,
                 color: color,
                 fontSize: 24,

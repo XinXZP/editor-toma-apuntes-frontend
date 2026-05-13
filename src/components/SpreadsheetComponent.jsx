@@ -328,12 +328,25 @@ const ChartPanel = ({ data, getDisplayValue, onClose, selectedRange, selectedCel
 
     const handleEmbed = () => {
         if (!chartData || !chartOptions) return;
+
+        const canvas = document.querySelector('.ss-chart-preview canvas');
+        let imageBase64 = null;
+        if (canvas) {
+            try {
+                imageBase64 = canvas.toDataURL('image/png');
+            } catch (e) {
+                console.warn('Error capturando imagen:', e);
+            }
+        }
+
+
         onEmbedChart({
             type: chartType,
             title: chartTitle,
             data: chartData,
             options: chartOptions,
             range: dataRange,
+            imageBase64: imageBase64,
         });
     };
 
@@ -1749,7 +1762,18 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // GRÁFICOS
     const handleEmbedChart = useCallback((chartConfig) => {
-        const newCharts = [...embeddedCharts, { ...chartConfig, id: Date.now() }];
+        const chartCanvas = document.querySelector('.ss-chart-preview canvas');
+
+        let chartImageBase64 = null;
+        if (chartCanvas) {
+            try {
+                chartImageBase64 = chartCanvas.toDataURL('image/png');
+            } catch (e) {
+                console.warn('No se pudo capturar imagen:', e);
+            }
+        }
+
+        const newCharts = [...embeddedCharts, { ...chartConfig, id: Date.now(), imageBase64: chartImageBase64, }];
         setEmbeddedCharts(newCharts);
         saveToHistory(data, cellFormats, colWidths, rowHeights, newCharts);
         notifyChange(data, cellFormats, newCharts);
@@ -1905,7 +1929,11 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
                             <tr>
                                 <th className="ss-corner-header" onContextMenu={(e) => handleContextMenu(e, 'corner')}></th>
                                 {columns.map((col, colIdx) => (
-                                    <th key={col} className="ss-col-header" style={{ width: colWidths[colIdx] || DEFAULT_COL_WIDTH }} onContextMenu={(e) => handleContextMenu(e, 'col', colIdx)} onDoubleClick={() => handleAutoFitCol(colIdx)}>
+                                    <th key={col} className="ss-col-header" style={{
+                                        width: `${colWidths[colIdx] || DEFAULT_COL_WIDTH}px`,
+                                        minWidth: `${colWidths[colIdx] || DEFAULT_COL_WIDTH}px`,
+                                        maxWidth: `${colWidths[colIdx] || DEFAULT_COL_WIDTH}px`
+                                    }} onContextMenu={(e) => handleContextMenu(e, 'col', colIdx)} onDoubleClick={() => handleAutoFitCol(colIdx)}>
                                         {col}
                                     </th>
                                 ))}
