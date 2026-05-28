@@ -1,4 +1,5 @@
 import {useNavigate} from "react-router-dom";
+import CompartirModal from "../components/CompartirModal";
 import React, {useEffect, useState} from "react";
 import "./Principal.css";
 import {
@@ -52,6 +53,10 @@ export default function Principal() {
 
     //error crear carpeta o documento
     const [errorNombre, setErrorNombre] = useState("");
+
+    //compartir
+    const [showCompartirModal, setShowCompartirModal] = useState(false);
+    const [itemACompartir, setItemACompartir] = useState(null);
 
 
     //se usa para comprobar si después de acceder al sistema y token es invalidado, por tanto se tiene que cerrar sesión
@@ -441,8 +446,8 @@ export default function Principal() {
             )}
 
             <div>
-            {/* CONTENIDO */}
-            <div className="breadcrumb">
+                {/* CONTENIDO */}
+                <div className="breadcrumb">
                 <span
                     className="breadcrumb-item"
                     onClick={irARaiz}
@@ -450,205 +455,246 @@ export default function Principal() {
                     Mis apuntes
                 </span>
 
-                {ruta.map((carpeta, index) => (
-                    <React.Fragment key={carpeta.id}>
-                        <span className="breadcrumb-separator"> &gt; </span>
-                        <span
-                            className="breadcrumb-item"
-                            onClick={() => navegarABreadcrumb(index)}
-                            onDragOver={(e) => e.preventDefault()}
-                            onDrop={() => handleDrop(carpeta.id)}
-                        >
+                    {ruta.map((carpeta, index) => (
+                        <React.Fragment key={carpeta.id}>
+                            <span className="breadcrumb-separator"> &gt; </span>
+                            <span
+                                className="breadcrumb-item"
+                                onClick={() => navegarABreadcrumb(index)}
+                                onDragOver={(e) => e.preventDefault()}
+                                onDrop={() => handleDrop(carpeta.id)}
+                            >
                             {carpeta.titulo}
                         </span>
-                    </React.Fragment>
-                ))}
-            </div>
+                        </React.Fragment>
+                    ))}
+                </div>
 
-            {/* RESULTADOS DE BÚSQUEDA */}
-            {searchTerm && (
-                <div className="search-results-info">
+                {/* RESULTADOS DE BÚSQUEDA */}
+                {searchTerm && (
+                    <div className="search-results-info">
                 <span>
                     Resultados para "<strong>{searchTerm}</strong>" —
                     {carpetasFiltradas.length} carpetas, {documentosFiltrados.length} documentos
                 </span>
-                    <button
-                        className="clear-search-btn"
-                        onClick={() => setSearchTerm("")}
+                        <button
+                            className="clear-search-btn"
+                            onClick={() => setSearchTerm("")}
+                        >
+                            Limpiar búsqueda
+                        </button>
+                    </div>
+                )}
+
+                {/*si no hay ningún elemento creado*/}
+                {!searchTerm && carpetas.length === 0 && documentos.length === 0 && (
+                    <p className="text-center text-gray-500 mt-8">
+                        No hay ningún elemento creado
+                    </p>
+                )}
+
+                {/* MENSAJE: NO HAY RESULTADOS */}
+                {searchTerm && carpetasFiltradas.length === 0 && documentosFiltrados.length === 0 && (
+                    <p className="text-center text-gray-500 mt-8">
+                        No se encontraron resultados para "<strong>{searchTerm}</strong>"
+                    </p>
+                )}
+
+                {/* CARPETAS FILTRADAS */}
+                {carpetasFiltradas.map(carpeta => (
+                    <div
+                        key={carpeta.id}
+                        className="item carpeta"
+                        draggable
+                        onDragStart={() =>
+                            setDragItem({ id: carpeta.id, tipo: "carpeta" })
+                        }
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={() => handleDrop(carpeta.id)}
+                        onClick={() => entrarEnCarpeta(carpeta)}
+                        onContextMenu={(e) => {
+                            e.preventDefault();
+
+                            setMenuContextual({
+                                x: e.pageX,
+                                y: e.pageY,
+                                item: carpeta,
+                                tipo: "carpeta"
+                            });
+                        }}
                     >
-                        Limpiar búsqueda
-                    </button>
-                </div>
-            )}
+                        <div className="item-info">
+                            <span className="item-name">
+                                📁 {carpeta.titulo}
+                                {carpeta.compartido && (
+                                    <span className="badge-compartido" title={`Compartido por ${carpeta.nombrePropietario}`}>
+                                        🔗
+                                    </span>
+                                )}
+                            </span>
 
-            {/*si no hay ningún elemento creado*/}
-            {!searchTerm && carpetas.length === 0 && documentos.length === 0 && (
-                <p className="text-center text-gray-500 mt-8">
-                    No hay ningún elemento creado
-                </p>
-            )}
-
-            {/* MENSAJE: NO HAY RESULTADOS */}
-            {searchTerm && carpetasFiltradas.length === 0 && documentosFiltrados.length === 0 && (
-                <p className="text-center text-gray-500 mt-8">
-                    No se encontraron resultados para "<strong>{searchTerm}</strong>"
-                </p>
-            )}
-
-            {/* CARPETAS FILTRADAS */}
-            {carpetasFiltradas.map(carpeta => (
-                <div
-                    key={carpeta.id}
-                    className="item carpeta"
-                    draggable
-                    onDragStart={() =>
-                        setDragItem({ id: carpeta.id, tipo: "carpeta" })
-                    }
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => handleDrop(carpeta.id)}
-                    onClick={() => entrarEnCarpeta(carpeta)}
-                    onContextMenu={(e) => {
-                        e.preventDefault();
-
-                        setMenuContextual({
-                            x: e.pageX,
-                            y: e.pageY,
-                            item: carpeta,
-                            tipo: "carpeta"
-                        });
-                    }}
-                >
-                    <div className="item-info">
-                        <span className="item-name">📁 {carpeta.titulo}</span>
-                        <span className="item-date">creada: {formatDate(carpeta.fechaCreacion)}</span>
-                    </div>
-                </div>
-            ))}
-
-            {/* DOCUMENTOS FILTRADOS */}
-            {documentosFiltrados.map(doc => (
-                <div
-                    key={doc.id}
-                    className="item documento"
-                    draggable
-                    onDragStart={() =>
-                        setDragItem({ id: doc.id, tipo: "documento" })
-                    }
-                    onClick={() => {
-                        setSearchTerm("");
-                        const carpetaId = doc.elementoPadreId ?? 0;
-                        window.open(`/usuario/${usuarioId}/carpeta/${carpetaId}/documento/${doc.id}`)}}
-                    onContextMenu={(e) => {
-                        e.preventDefault();
-
-                        setMenuContextual({
-                            x: e.pageX,
-                            y: e.pageY,
-                            item: doc,
-                            tipo: "documento"
-                        });
-                    }}
-                >
-                    <div className="item-info">
-                        <span className="item-name">📄 {doc.titulo}</span>
-                        <span className="item-date">modificado: {formatDate(doc.fechaModificacion)}</span>
-                    </div>
-                </div>
-            ))}
-
-            {/*menú de clic derecho*/}
-            {menuContextual && (
-                <div
-                    className="menu-contextual"
-                    style={{
-                        top: menuContextual.y,
-                        left: menuContextual.x
-                    }}
-                >
-                <div
-                    className="menu-item"
-                    onClick={() => {
-                        setItemARenombrar(menuContextual); // Nuevo estado
-                        setShowRenombrarModal(true);
-                        setMenuContextual(null);
-                    }}
-                >
-                    Renombrar
-                </div>
-                <div
-                    className="menu-item"
-                    onClick={() => {
-                        setItemAEliminar(menuContextual);
-                        setShowEliminarModal(true);
-                        setMenuContextual(null);
-                    }}
-                >
-                    Eliminar
-                </div>
-                </div>
-            )}
-
-            {/*ventanilla de confimación de eliminar*/}
-            {showEliminarModal && (
-                <div className="modal-overlay">
-                    <div className="modal">
-                        <p>
-                            <strong>Eliminar</strong><br />
-                            ¿Seguro que quieres eliminar{" "}
-                            <b>{itemAEliminar?.item?.titulo}</b>?
-                        </p>
-
-                        <div className="modal-buttons">
-                            <button
-                                className="btn-cancel"
-                                onClick={() => setShowEliminarModal(false)}
-                            >
-                                Cancelar
-                            </button>
-
-                            <button
-                                className="btn-confirm"
-                                onClick={confirmarEliminar}
-                            >
-                                Eliminar
-                            </button>
+                            <span className="item-date">creada: {formatDate(carpeta.fechaCreacion)}</span>
                         </div>
                     </div>
-                </div>
-            )}
-            {/*ventanilla para renombrar*/}
-            {showRenombrarModal && itemARenombrar && (
-                <div className="modal-overlay">
-                    <div className="modal">
-                        <h3>Renombrar {itemARenombrar.tipo}</h3>
+                ))}
 
-                        <input
-                            type="text"
-                            value={nuevoTitulo}
-                            placeholder="Nuevo nombre"
-                            className="nombre-input"
-                            onChange={(e) => setNuevoTitulo(e.target.value)}
-                        />
+                {/* DOCUMENTOS FILTRADOS */}
+                {documentosFiltrados.map(doc => (
+                    <div
+                        key={doc.id}
+                        className="item documento"
+                        draggable
+                        onDragStart={() =>
+                            setDragItem({ id: doc.id, tipo: "documento" })
+                        }
+                        onClick={() => {
+                            setSearchTerm("");
+                            const carpetaId = doc.elementoPadreId ?? 0;
+                            window.open(`/usuario/${usuarioId}/carpeta/${carpetaId}/documento/${doc.id}`)}}
+                        onContextMenu={(e) => {
+                            e.preventDefault();
 
-                        <div className="modal-buttons">
-                            <button
-                                className="btn-cancel"
-                                onClick={() => setShowRenombrarModal(false)}
-                            >
-                                Cancelar
-                            </button>
-
-                            <button
-                                className="btn-confirm-nombreCarDoc"
-                                onClick={handleRenombrar}
-                            >
-                                Guardar
-                            </button>
+                            setMenuContextual({
+                                x: e.pageX,
+                                y: e.pageY,
+                                item: doc,
+                                tipo: "documento"
+                            });
+                        }}
+                    >
+                        <div className="item-info">
+                            <span className="item-name">
+                                📄 {doc.titulo}
+                                {doc.compartido && (
+                                    <span className="badge-compartido" title={`Compartido por ${doc.nombrePropietario}`}>
+                                        🔗
+                                    </span>
+                                )}
+                            </span>
+                            <span className="item-date">modificado: {formatDate(doc.fechaModificacion)}</span>
                         </div>
                     </div>
-                </div>
-            )}
-        </div>
+                ))}
+
+                {/*menú de clic derecho*/}
+                {menuContextual && (
+                    <div
+                        className="menu-contextual"
+                        style={{
+                            top: menuContextual.y,
+                            left: menuContextual.x
+                        }}
+                    >
+                        <div
+                            className="menu-item"
+                            onClick={() => {
+                                setItemARenombrar(menuContextual); // Nuevo estado
+                                setShowRenombrarModal(true);
+                                setMenuContextual(null);
+                            }}
+                        >
+                            Renombrar
+                        </div>
+                        <div
+                            className="menu-item"
+                            onClick={() => {
+                                setItemAEliminar(menuContextual);
+                                setShowEliminarModal(true);
+                                setMenuContextual(null);
+                            }}
+                        >
+                            Eliminar
+                        </div>
+                        <div
+                            className="menu-item"
+                            onClick={() => {
+                                setItemACompartir(menuContextual);
+                                setShowCompartirModal(true);
+                                setMenuContextual(null);
+                            }}
+                        >
+                            Compartir
+                        </div>
+                    </div>
+                )}
+
+                {/*ventanilla de confimación de eliminar*/}
+                {showEliminarModal && (
+                    <div className="modal-overlay">
+                        <div className="modal">
+                            <p>
+                                <strong>Eliminar</strong><br />
+                                ¿Seguro que quieres eliminar{" "}
+                                <b>{itemAEliminar?.item?.titulo}</b>?
+                            </p>
+
+                            <div className="modal-buttons">
+                                <button
+                                    className="btn-cancel"
+                                    onClick={() => setShowEliminarModal(false)}
+                                >
+                                    Cancelar
+                                </button>
+
+                                <button
+                                    className="btn-confirm"
+                                    onClick={confirmarEliminar}
+                                >
+                                    Eliminar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+                {/*ventanilla para renombrar*/}
+                {showRenombrarModal && itemARenombrar && (
+                    <div className="modal-overlay">
+                        <div className="modal">
+                            <h3>Renombrar {itemARenombrar.tipo}</h3>
+
+                            <input
+                                type="text"
+                                value={nuevoTitulo}
+                                placeholder="Nuevo nombre"
+                                className="nombre-input"
+                                onChange={(e) => setNuevoTitulo(e.target.value)}
+                            />
+
+                            <div className="modal-buttons">
+                                <button
+                                    className="btn-cancel"
+                                    onClick={() => setShowRenombrarModal(false)}
+                                >
+                                    Cancelar
+                                </button>
+
+                                <button
+                                    className="btn-confirm-nombreCarDoc"
+                                    onClick={handleRenombrar}
+                                >
+                                    Guardar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* MODAL COMPARTIR */}
+                {showCompartirModal && itemACompartir && (
+                    <CompartirModal
+                        isOpen={showCompartirModal}
+                        onClose={() => {
+                            setShowCompartirModal(false);
+                            setItemACompartir(null);
+                        }}
+                        recursoId={itemACompartir.item.id}
+                        tipoRecurso={itemACompartir.tipo === "documento" ? "DOCUMENTO" : "CARPETA"}
+                        tituloRecurso={itemACompartir.item.titulo}
+                        usuarioActualId={usuarioId}
+                    />
+                )}
+
+            </div>
         </div>
     );
 }
