@@ -422,14 +422,14 @@ const ChartPanel = ({ data, getDisplayValue, onClose, selectedRange, selectedCel
 // GRÁFICO EMBEBIDO
 // ============================================
 
-const EmbeddedChart = ({ chartConfig, onDelete }) => {
+const EmbeddedChart = ({ chartConfig, onDelete, isReadOnly }) => {
     const ChartComponent = CHART_TYPES.find(t => t.id === chartConfig.type)?.component || Bar;
 
     return (
         <div className="ss-embedded-chart">
             <div className="ss-embedded-chart-header">
                 <span className="ss-embedded-chart-title">{chartConfig.title}</span>
-                <button className="ss-btn icon" onClick={onDelete} title="Eliminar gráfico">
+                <button className="ss-btn icon" onClick={onDelete} disabled={isReadOnly} title="Eliminar gráfico">
                     <X size={14} />
                 </button>
             </div>
@@ -457,7 +457,11 @@ const EmbeddedChart = ({ chartConfig, onDelete }) => {
 // COMPONENTE PRINCIPAL
 // ============================================
 
-const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
+const SpreadsheetComponent = ({ node, updateAttributes, deleteNode, editor }) => {
+
+    // Determinar si el editor está en modo solo lectura
+    const isReadOnly = !editor?.isEditable;
+
     const tableRef = useRef(null);
     const fileInputRef = useRef(null);
     const inputRef = useRef(null);
@@ -606,6 +610,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // HISTORIAL
     const saveToHistory = useCallback((newData, newFormats, newColWidths, newRowHeights, newCharts) => {
+        if (isReadOnly) return;
         const state = {
             data: JSON.parse(JSON.stringify(newData)),
             formats: { ...newFormats },
@@ -624,7 +629,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [historyIndex]);
 
     const handleUndo = useCallback(() => {
-        if (historyIndex <= 0) return;
+        if (isReadOnly || historyIndex <= 0) return;
         const newIndex = historyIndex - 1;
         const state = history[newIndex];
         setHistoryIndex(newIndex);
@@ -638,7 +643,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [historyIndex, history]);
 
     const handleRedo = useCallback(() => {
-        if (historyIndex >= history.length - 1) return;
+        if (isReadOnly || historyIndex >= history.length - 1) return;
         const newIndex = historyIndex + 1;
         const state = history[newIndex];
         setHistoryIndex(newIndex);
@@ -653,6 +658,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // CORRECCIÓN: notifyChange ahora guarda de forma robusta incluyendo gráficos
     const notifyChange = useCallback((newData, newFormats, newCharts) => {
+        if (isReadOnly) return;
         const cellData = {};
         newData.forEach((row, r) => {
             Object.entries(row).forEach(([colKey, value]) => {
@@ -722,6 +728,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // EDICIÓN DE CELDAS
     const handleCellChange = useCallback((rowIndex, colKey, newValue) => {
+        if (isReadOnly) return;
         const newData = data.map((row, r) => r === rowIndex ? { ...row, [colKey]: newValue } : row);
         setData(newData);
         saveToHistory(newData, cellFormats, colWidths, rowHeights, embeddedCharts);
@@ -730,6 +737,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [data, cellFormats, colWidths, rowHeights, embeddedCharts, saveToHistory, notifyChange]);
 
     const handleEditSubmit = useCallback(() => {
+        if (isReadOnly) { setEditingCell(null); return; }
         if (editingCell) {
             handleCellChange(editingCell.row, editingCell.col, editValue);
             setEditingCell(null);
@@ -770,6 +778,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [selectedCell, selectedRange, data, cellFormats, getRawValue, getCellFormat]);
 
     const handleCut = useCallback(() => {
+        if (isReadOnly) return;
         handleCopy();
         if (selectedRange) {
             const newData = [...data];
@@ -791,7 +800,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [handleCopy, selectedCell, selectedRange, data, cellFormats, colWidths, rowHeights, embeddedCharts, handleCellChange, saveToHistory, notifyChange]);
 
     const handlePaste = useCallback((externalData = null) => {
-        if (!selectedCell) return;
+        if (isReadOnly || !selectedCell) return;
         const newData = [...data];
         const newFormats = { ...cellFormats };
 
@@ -844,7 +853,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // FILL DOWN / FILL RIGHT
     const handleFillDown = useCallback(() => {
-        if (!selectedRange) return;
+        if (isReadOnly || !selectedRange) return;
         const minRow = Math.min(selectedRange.start.row, selectedRange.end.row);
         const maxRow = Math.max(selectedRange.start.row, selectedRange.end.row);
         const minCol = Math.min(colKeyToIndex(selectedRange.start.col), colKeyToIndex(selectedRange.end.col));
@@ -865,7 +874,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [selectedRange, data, cellFormats, colWidths, rowHeights, embeddedCharts, saveToHistory, notifyChange]);
 
     const handleFillRight = useCallback(() => {
-        if (!selectedRange) return;
+        if (isReadOnly || !selectedRange) return;
         const minRow = Math.min(selectedRange.start.row, selectedRange.end.row);
         const maxRow = Math.max(selectedRange.start.row, selectedRange.end.row);
         const minCol = Math.min(colKeyToIndex(selectedRange.start.col), colKeyToIndex(selectedRange.end.col));
@@ -888,6 +897,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // NAVEGACIÓN CON TECLADO
     const handleTableKeyDown = useCallback((e) => {
+        if (isReadOnly) return;
         if (editingCell) {
             if (e.key === 'Escape') {
                 e.preventDefault();
@@ -982,6 +992,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // BARRA DE FÓRMULAS
     const handleFormulaBarChange = useCallback((e) => {
+        if (isReadOnly) return;
         const newValue = e.target.value;
         setFormulaValue(newValue);
         if (selectedCell) {
@@ -996,6 +1007,19 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     const handleCellMouseDown = useCallback((rowIndex, colKey, e) => {
         e.preventDefault();
         e.stopPropagation();
+
+        if (isReadOnly) {
+            setSelectedCell({ row: rowIndex, col: colKey });
+            setSelectedRange(null);
+            const raw = getRawValue(rowIndex, colKey);
+            setFormulaValue(raw);
+            setEditingCell(null);
+            setContextMenu(null);
+            setTimeout(() => {
+                if (tableRef.current) tableRef.current.focus({ preventScroll: true });
+            }, 0);
+            return;
+        }
 
         if (editingCell) {
             handleEditSubmit();
@@ -1054,6 +1078,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [mouseDownPos, handleCellMouseUp]);
 
     const handleCellDoubleClick = useCallback((rowIndex, colKey) => {
+        if (isReadOnly) return;
         setSelectedCell({ row: rowIndex, col: colKey });
         setEditingCell({ row: rowIndex, col: colKey });
         const raw = getRawValue(rowIndex, colKey);
@@ -1064,6 +1089,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // EDICIÓN - CORREGIDO: flechas navegan entre celdas en modo edición
     const handleEditKeyDown = useCallback((e) => {
+        if (isReadOnly) return;
         if (e.key === 'Enter') {
             e.preventDefault();
             handleEditSubmit();
@@ -1178,6 +1204,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // REDIMENSIONAR
     const handleColResizeStart = useCallback((colIndex, clientX) => {
+        if (isReadOnly) return;
         const startWidth = colWidths[colIndex] || DEFAULT_COL_WIDTH;
         setResizing({ type: 'col', index: colIndex });
         setResizeStart({ x: clientX, width: startWidth });
@@ -1207,6 +1234,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [colWidths]);
 
     const handleRowResizeStart = useCallback((rowIndex, clientY) => {
+        if (isReadOnly) return;
         const startHeight = rowHeights[rowIndex] || DEFAULT_ROW_HEIGHT;
         setResizing({ type: 'row', index: rowIndex });
         setResizeStart({ y: clientY, height: startHeight });
@@ -1312,6 +1340,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, []);
 
     const handleAutoFitCol = useCallback((colIndex) => {
+        if (isReadOnly) return;
         const colKey = colIndexToKey(colIndex);
         let maxWidth = 50;
         for (let r = 0; r < rowCount; r++) {
@@ -1326,6 +1355,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // INSERTAR / ELIMINAR
     const insertRow = useCallback((atIndex, count = 1) => {
+        if (isReadOnly) return;
         const newData = [...data];
         const newRows = Array(count).fill(null).map(() => ({}));
         newData.splice(atIndex, 0, ...newRows);
@@ -1343,7 +1373,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [data, cellFormats, colWidths, rowHeights, embeddedCharts, saveToHistory, notifyChange]);
 
     const deleteRow = useCallback((atIndex, count = 1) => {
-        if (rowCount <= count) return;
+        if (isReadOnly || rowCount <= count) return;
         const newData = [...data];
         newData.splice(atIndex, count);
         const newFormats = {};
@@ -1360,6 +1390,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [data, cellFormats, rowCount, colWidths, rowHeights, embeddedCharts, saveToHistory, notifyChange]);
 
     const insertCol = useCallback((atIndex, count = 1) => {
+        if (isReadOnly) return;
         const newData = data.map(row => {
             const newRow = {};
             Object.entries(row).forEach(([colKey, value]) => {
@@ -1390,7 +1421,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [data, cellFormats, colWidths, rowHeights, embeddedCharts, saveToHistory, notifyChange]);
 
     const deleteCol = useCallback((atIndex, count = 1) => {
-        if (colCount <= count) return;
+        if (isReadOnly || colCount <= count) return;
         const newData = data.map(row => {
             const newRow = {};
             Object.entries(row).forEach(([colKey, value]) => {
@@ -1422,7 +1453,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // FORMATO
     const applyFormat = useCallback((format) => {
-        if (!selectedCell) return;
+        if (isReadOnly || !selectedCell) return;
         const newFormats = { ...cellFormats };
         if (selectedRange) {
             const minRow = Math.min(selectedRange.start.row, selectedRange.end.row);
@@ -1452,7 +1483,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     const applyItalic = useCallback(() => applyFormat({ italic: true }), [applyFormat]);
 
     const increaseDecimals = useCallback(() => {
-        if (!selectedCell) return;
+        if (isReadOnly || !selectedCell) return;
         const newFormats = { ...cellFormats };
         const applyToKey = (key) => {
             const currentFormat = newFormats[key] || {};
@@ -1479,7 +1510,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [selectedCell, selectedRange, cellFormats, data, colWidths, rowHeights, embeddedCharts, saveToHistory, notifyChange]);
 
     const decreaseDecimals = useCallback(() => {
-        if (!selectedCell) return;
+        if (isReadOnly || !selectedCell) return;
         const newFormats = { ...cellFormats };
         const applyToKey = (key) => {
             const currentFormat = newFormats[key] || {};
@@ -1507,7 +1538,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // RELLENAR FÓRMULA
     const handleFillFormula = useCallback(() => {
-        if (!selectedRange || !selectedCell) return;
+        if (isReadOnly || !selectedRange || !selectedCell) return;
         const rawValue = getRawValue(selectedCell.row, selectedCell.col);
         if (typeof rawValue !== 'string' || !rawValue.startsWith('=')) return;
 
@@ -1532,6 +1563,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // MENÚ CONTEXTUAL
     const handleContextMenu = useCallback((e, type, index = null) => {
+        if (isReadOnly) return;
         e.preventDefault();
         e.stopPropagation();
         const rect = tableRef.current?.getBoundingClientRect();
@@ -1553,6 +1585,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     // CORRECCIÓN: Unificado en un solo useEffect para evitar duplicados
     useEffect(() => {
         const handleNativePaste = (e) => {
+            if (isReadOnly) return;
             // CRITICAL: Don't intercept if we're editing a cell (input is focused)
             if (editingCell) return;
 
@@ -1595,6 +1628,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // IMPORTAR / EXPORTAR
     const handleCreateEmpty = useCallback(() => {
+        if (isReadOnly) return;
         const empty = Array(DEFAULT_ROWS).fill(null).map(() => ({}));
         setData(empty);
         setRowCount(DEFAULT_ROWS);
@@ -1611,6 +1645,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [saveToHistory, notifyChange]);
 
     const handleImport = useCallback(async (file) => {
+        if (isReadOnly) return;
         try {
             const arrayBuffer = await file.arrayBuffer();
             const workbook = XLSX.read(arrayBuffer, { type: 'array' });
@@ -1762,6 +1797,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
     // GRÁFICOS
     const handleEmbedChart = useCallback((chartConfig) => {
+        if (isReadOnly) return;
         const chartCanvas = document.querySelector('.ss-chart-preview canvas');
 
         let chartImageBase64 = null;
@@ -1781,6 +1817,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     }, [embeddedCharts, data, cellFormats, colWidths, rowHeights, saveToHistory, notifyChange]);
 
     const handleDeleteChart = useCallback((chartId) => {
+        if (isReadOnly) return;
         const newCharts = embeddedCharts.filter(c => c.id !== chartId);
         setEmbeddedCharts(newCharts);
         saveToHistory(data, cellFormats, colWidths, rowHeights, newCharts);
@@ -1801,27 +1838,28 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
     return (
         <NodeViewWrapper className="spreadsheet-node-wrapper" data-drag-handle>
             {isExpanded && <div className="spreadsheet-expanded-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); setIsExpanded(false); } }} />}
-            <div className={`spreadsheet-container ${isExpanded ? 'expanded' : ''}`} onMouseDown={(e) => { if (isExpanded) e.stopPropagation(); }}>
+            <div className={`spreadsheet-container ${isExpanded ? 'expanded' : ''} ${isReadOnly ? 'read-only' : ''}`} onMouseDown={(e) => { if (isExpanded) e.stopPropagation(); }}>
+                {isReadOnly && <div className="ss-read-only-badge">Solo lectura</div>}
                 {/* TOOLBAR */}
                 <div className="ss-toolbar">
                     <div className="ss-toolbar-left">
                         <GripVertical size={16} className="drag-handle" />
-                        <button className="ss-btn" onClick={handleCreateEmpty} title="Nueva hoja"><FilePlus size={14} /><span>Nueva</span></button>
-                        <button className="ss-btn" onClick={() => fileInputRef.current?.click()} title="Importar"><Upload size={14} /><span>Importar</span></button>
+                        <button className="ss-btn" onClick={handleCreateEmpty} disabled={isReadOnly} title="Nueva hoja"><FilePlus size={14} /><span>Nueva</span></button>
+                        <button className="ss-btn" onClick={() => fileInputRef.current?.click()} disabled={isReadOnly} title="Importar"><Upload size={14} /><span>Importar</span></button>
                         <input type="file" ref={fileInputRef} onChange={(e) => { if (e.target.files?.[0]) handleImport(e.target.files[0]); e.target.value = ''; }} accept=".xlsx,.xls,.ods,.csv" style={{ display: 'none' }} />
                         <div className="ss-divider" />
-                        <button className="ss-btn icon" onClick={handleUndo} disabled={historyIndex <= 0} title="Deshacer (Ctrl+Z)"><Undo2 size={14} /></button>
-                        <button className="ss-btn icon" onClick={handleRedo} disabled={historyIndex >= history.length - 1} title="Rehacer (Ctrl+Y)"><Redo2 size={14} /></button>
+                        <button className="ss-btn icon" onClick={handleUndo} disabled={isReadOnly || historyIndex <= 0} title="Deshacer (Ctrl+Z)"><Undo2 size={14} /></button>
+                        <button className="ss-btn icon" onClick={handleRedo} disabled={isReadOnly || historyIndex >= history.length - 1} title="Rehacer (Ctrl+Y)"><Redo2 size={14} /></button>
                         <div className="ss-divider" />
-                        <button className="ss-btn icon" onClick={applyBold} title="Negrita"><Bold size={14} /></button>
-                        <button className="ss-btn icon" onClick={applyItalic} title="Cursiva"><Italic size={14} /></button>
+                        <button className="ss-btn icon" onClick={applyBold} disabled={isReadOnly} title="Negrita"><Bold size={14} /></button>
+                        <button className="ss-btn icon" onClick={applyItalic} disabled={isReadOnly} title="Cursiva"><Italic size={14} /></button>
                         <div className="ss-divider" />
-                        <button className="ss-btn icon" onClick={() => applyAlignment('left')} title="Alinear izquierda"><AlignLeft size={14} /></button>
-                        <button className="ss-btn icon" onClick={() => applyAlignment('center')} title="Centrar"><AlignCenter size={14} /></button>
-                        <button className="ss-btn icon" onClick={() => applyAlignment('right')} title="Alinear derecha"><AlignRight size={14} /></button>
+                        <button className="ss-btn icon" onClick={() => applyAlignment('left')} disabled={isReadOnly} title="Alinear izquierda"><AlignLeft size={14} /></button>
+                        <button className="ss-btn icon" onClick={() => applyAlignment('center')} disabled={isReadOnly} title="Centrar"><AlignCenter size={14} /></button>
+                        <button className="ss-btn icon" onClick={() => applyAlignment('right')} disabled={isReadOnly} title="Alinear derecha"><AlignRight size={14} /></button>
                     </div>
                     <div className="ss-toolbar-right">
-                        <button className="ss-btn" onClick={() => setShowChartPanel(!showChartPanel)} title="Gráficos">
+                        <button className="ss-btn" onClick={() => setShowChartPanel(!showChartPanel)} disabled={isReadOnly} title="Gráficos">
                             <BarChart3 size={14} /><span>Gráficos</span>
                         </button>
                         <div className="ss-export-dropdown">
@@ -1834,7 +1872,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
                             )}
                         </div>
                         <button className="ss-btn icon" onClick={toggleExpand} title={isExpanded ? 'Contraer' : 'Expandir'}>{isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
-                        <button className="ss-btn icon danger" onClick={() => deleteNode()} title="Eliminar"><Trash2 size={14} /></button>
+                        <button className="ss-btn icon danger" onClick={() => deleteNode()} disabled={isReadOnly} title="Eliminar"><Trash2 size={14} /></button>
                     </div>
                 </div>
 
@@ -1842,39 +1880,39 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
                 <div className="ss-format-toolbar">
                     <div className="ss-format-group">
                         <span className="ss-format-label">Número:</span>
-                        <button className="ss-btn icon" onClick={() => applyNumberFormat(0)} title="Entero"><Hash size={14} /></button>
-                        <button className="ss-btn icon" onClick={() => applyNumberFormat(2)} title="2 decimales">0.00</button>
-                        <button className="ss-btn icon" onClick={() => applyCurrencyFormat('EUR')} title="Moneda EUR"><DollarSign size={14} /></button>
-                        <button className="ss-btn icon" onClick={() => applyPercentageFormat(0)} title="Porcentaje"><Percent size={14} /></button>
+                        <button className="ss-btn icon" onClick={() => applyNumberFormat(0)} disabled={isReadOnly} title="Entero"><Hash size={14} /></button>
+                        <button className="ss-btn icon" onClick={() => applyNumberFormat(2)} disabled={isReadOnly} title="2 decimales">0.00</button>
+                        <button className="ss-btn icon" onClick={() => applyCurrencyFormat('EUR')} disabled={isReadOnly} title="Moneda EUR"><DollarSign size={14} /></button>
+                        <button className="ss-btn icon" onClick={() => applyPercentageFormat(0)} disabled={isReadOnly} title="Porcentaje"><Percent size={14} /></button>
                     </div>
                     <div className="ss-format-group">
                         <span className="ss-format-label">Decimales:</span>
-                        <button className="ss-btn icon" onClick={increaseDecimals} title="Aumentar decimales" style={{ fontWeight: 'bold', fontSize: '16px' }}>.0+</button>
-                        <button className="ss-btn icon" onClick={decreaseDecimals} title="Disminuir decimales" style={{ fontWeight: 'bold', fontSize: '16px' }}>.0-</button>
+                        <button className="ss-btn icon" onClick={increaseDecimals} disabled={isReadOnly} title="Aumentar decimales" style={{ fontWeight: 'bold', fontSize: '16px' }}>.0+</button>
+                        <button className="ss-btn icon" onClick={decreaseDecimals} disabled={isReadOnly} title="Disminuir decimales" style={{ fontWeight: 'bold', fontSize: '16px' }}>.0-</button>
                     </div>
                     <div className="ss-format-group">
                         <span className="ss-format-label">Relleno:</span>
-                        <button className="ss-btn icon" onClick={handleFillDown} disabled={!selectedRange} title="Rellenar hacia abajo (Ctrl+D)"><ArrowDownToLine size={14} /></button>
-                        <button className="ss-btn icon" onClick={handleFillRight} disabled={!selectedRange} title="Rellenar hacia la derecha (Ctrl+R)"><ArrowRightToLine size={14} /></button>
-                        <button className="ss-btn icon" onClick={handleFillFormula} disabled={!selectedRange || !selectedCell || !(typeof getRawValue(selectedCell?.row, selectedCell?.col) === 'string' && getRawValue(selectedCell?.row, selectedCell?.col)?.startsWith('='))} title="Rellenar fórmula en área"><Sigma size={14} /></button>
+                        <button className="ss-btn icon" onClick={handleFillDown} disabled={isReadOnly || !selectedRange} title="Rellenar hacia abajo (Ctrl+D)"><ArrowDownToLine size={14} /></button>
+                        <button className="ss-btn icon" onClick={handleFillRight} disabled={isReadOnly || !selectedRange} title="Rellenar hacia la derecha (Ctrl+R)"><ArrowRightToLine size={14} /></button>
+                        <button className="ss-btn icon" onClick={handleFillFormula} disabled={isReadOnly || !selectedRange || !selectedCell || !(typeof getRawValue(selectedCell?.row, selectedCell?.col) === 'string' && getRawValue(selectedCell?.row, selectedCell?.col)?.startsWith('='))} title="Rellenar fórmula en área"><Sigma size={14} /></button>
                     </div>
                     <div className="ss-format-group">
                         <span className="ss-format-label">Portapapeles:</span>
                         <button className="ss-btn icon" onClick={handleCopy} title="Copiar (Ctrl+C)"><Copy size={14} /></button>
-                        <button className="ss-btn icon" onClick={handleCut} title="Cortar (Ctrl+X)"><Scissors size={14} /></button>
-                        <button className="ss-btn icon" onClick={handlePaste} disabled={!clipboard} title="Pegar (Ctrl+V)"><ClipboardPaste size={14} /></button>
+                        <button className="ss-btn icon" onClick={handleCut} disabled={isReadOnly} title="Cortar (Ctrl+X)"><Scissors size={14} /></button>
+                        <button className="ss-btn icon" onClick={handlePaste} disabled={isReadOnly || !clipboard} title="Pegar (Ctrl+V)"><ClipboardPaste size={14} /></button>
                     </div>
                 </div>
 
                 {/* BARRA DE FÓRMULAS */}
                 <div className="ss-formula-bar">
                     <div className="ss-cell-ref">{selectedCell ? `${selectedCell.col}${selectedCell.row + 1}` : ''}{selectedRange && ` : ${selectedRange.end.col}${selectedRange.end.row + 1}`}</div>
-                    <div className="ss-formula-input-wrapper"><Sigma size={14} className="ss-formula-icon" /><input type="text" value={formulaValue} onChange={handleFormulaBarChange} placeholder="=SUM(A1:A5) o escribe un valor..." className="ss-formula-input" /></div>
+                    <div className="ss-formula-input-wrapper"><Sigma size={14} className="ss-formula-icon" /><input type="text" value={formulaValue} onChange={handleFormulaBarChange} readOnly={isReadOnly} placeholder={isReadOnly ? "Solo lectura" : "=SUM(A1:A5) o escribe un valor..."} className="ss-formula-input" /></div>
                     {selectedRange && <div className="ss-range-info">{Math.abs(selectedRange.end.row - selectedRange.start.row) + 1} × {Math.abs(colKeyToIndex(selectedRange.end.col) - colKeyToIndex(selectedRange.start.col)) + 1}</div>}
                 </div>
 
                 {/* PANEL DE GRÁFICOS */}
-                {showChartPanel && (
+                {showChartPanel && !isReadOnly && (
                     <ChartPanel
                         data={data}
                         getDisplayValue={getDisplayValue}
@@ -1893,6 +1931,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
                                 key={chart.id}
                                 chartConfig={chart}
                                 onDelete={() => handleDeleteChart(chart.id)}
+                                isReadOnly={isReadOnly}
                             />
                         ))}
                     </div>
@@ -1900,28 +1939,30 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
 
                 {/* TABLA */}
                 <div className="ss-table-wrapper" style={{ height: isExpanded ? 'calc(100vh - 320px)' : '400px' }} tabIndex={0} onKeyDown={handleTableKeyDown} ref={tableRef}>
-                    <div className="ss-resize-overlay" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, pointerEvents: 'none' }}>
-                        {columns.map((col, colIdx) => {
-                            let leftPos = 50;
-                            for (let i = 0; i < colIdx; i++) {
-                                leftPos += (colWidths[i] || DEFAULT_COL_WIDTH);
-                            }
-                            leftPos += (colWidths[colIdx] || DEFAULT_COL_WIDTH);
-                            return (
-                                <div key={`col-resize-${colIdx}`} className="ss-resize-zone-col" style={{ position: 'absolute', left: `${leftPos - 3}px`, top: 0, width: '6px', height: '28px', cursor: 'col-resize', pointerEvents: 'auto' }} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); handleColResizeStart(colIdx, e.clientX); }} title={`Redimensionar columna ${col}`} />
-                            );
-                        })}
-                        {Array.from({ length: rowCount }, (_, r) => {
-                            let topPos = 28;
-                            for (let i = 0; i < r; i++) {
-                                topPos += (rowHeights[i] || DEFAULT_ROW_HEIGHT);
-                            }
-                            topPos += (rowHeights[r] || DEFAULT_ROW_HEIGHT);
-                            return (
-                                <div key={`row-resize-${r}`} className="ss-resize-zone-row" style={{ position: 'absolute', top: `${topPos - 3}px`, left: 0, width: '50px', height: '6px', cursor: 'row-resize', pointerEvents: 'auto' }} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); handleRowResizeStart(r, e.clientY); }} title={`Redimensionar fila ${r + 1}`} />
-                            );
-                        })}
-                    </div>
+                    {!isReadOnly && (
+                        <div className="ss-resize-overlay" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, pointerEvents: 'none' }}>
+                            {columns.map((col, colIdx) =>{
+                                let leftPos = 50;
+                                for (let i = 0; i < colIdx; i++) {
+                                    leftPos += (colWidths[i] || DEFAULT_COL_WIDTH);
+                                }
+                                leftPos += (colWidths[colIdx] || DEFAULT_COL_WIDTH);
+                                return (
+                                    <div key={`col-resize-${colIdx}`} className="ss-resize-zone-col" style={{ position: 'absolute', left: `${leftPos - 3}px`, top: 0, width: '6px', height: '28px', cursor: 'col-resize', pointerEvents: 'auto' }} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); handleColResizeStart(colIdx, e.clientX); }} title={`Redimensionar columna ${col}`} />
+                                );
+                            })}
+                            {Array.from({ length: rowCount }, (_, r) => {
+                                let topPos = 28;
+                                for (let i = 0; i < r; i++) {
+                                    topPos += (rowHeights[i] || DEFAULT_ROW_HEIGHT);
+                                }
+                                topPos += (rowHeights[r] || DEFAULT_ROW_HEIGHT);
+                                return (
+                                    <div key={`row-resize-${r}`} className="ss-resize-zone-row" style={{ position: 'absolute', top: `${topPos - 3}px`, left: 0, width: '50px', height: '6px', cursor: 'row-resize', pointerEvents: 'auto' }} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); handleRowResizeStart(r, e.clientY); }} title={`Redimensionar fila ${r + 1}`} />
+                                );
+                            })}
+                        </div>
+                    )}
 
                     <div className="ss-table-container">
                         <table className="ss-table">
@@ -1955,7 +1996,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
                                         const format = getCellFormat(r, col);
                                         return (
                                             <td key={col} className={`ss-cell ${isSelected ? 'selected' : ''} ${isInSelection ? 'in-range' : ''} ${isFormula ? 'formula' : ''}`} style={{ textAlign: format?.align || 'left', fontWeight: format?.bold ? 'bold' : 'normal', fontStyle: format?.italic ? 'italic' : 'normal', width: colWidths[colIdx] || DEFAULT_COL_WIDTH }} onMouseDown={(e) => handleCellMouseDown(r, col, e)} onMouseMove={(e) => handleCellMouseMove(r, col, e)} onDoubleClick={() => handleCellDoubleClick(r, col)} onContextMenu={(e) => handleContextMenu(e, 'cell', { row: r, col: colIdx })}>
-                                                {isEditing ? (
+                                                {isEditing && !isReadOnly ? (
                                                     <input ref={inputRef} type="text" value={editValue} onChange={(e) => { setEditValue(e.target.value); setFormulaValue(e.target.value); }} onBlur={handleEditSubmit} onKeyDown={handleEditKeyDown} autoFocus className="ss-cell-input" />
                                                 ) : (
                                                     <span className="ss-cell-value">{displayValue}</span>
@@ -2028,7 +2069,7 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode }) => {
                 )}
 
                 {/* Indicador visual de zona de resize */}
-                {resizePreview && !resizing && (
+                {!isReadOnly && resizePreview && !resizing && (
                     <div style={{ position: 'fixed', zIndex: 100, background: 'rgba(37, 99, 235, 0.5)', pointerEvents: 'none', ...(resizePreview.type === 'col' ? { left: resizePreview.pos, top: 0, width: '4px', height: '100vh' } : { top: resizePreview.pos, left: 0, height: '4px', width: '100vw' }) }} />
                 )}
 

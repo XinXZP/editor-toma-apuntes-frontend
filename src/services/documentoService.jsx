@@ -150,3 +150,18 @@ export const subirAudioDocumento = async (usuarioId, carpetaId, documentoId, for
         throw error;
     }
 }
+
+export const obtenerPermisoDocumento = async (usuarioId, carpetaId, documentoId) => {
+    const token = sessionStorage.getItem('token') || sessionStorage.getItem('jwt');
+    const response = await fetch(
+        `${API_URL}`+usuarioId+'/carpeta/'+carpetaId+'/documento/'+ documentoId +'/permiso',
+        {
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            }
+        }
+    );
+    if (!response.ok) throw new Error('Error al obtener permisos');
+    return response.json(); // { permiso: 'LECTURA' | 'EDICION' | 'ADMINISTRACION' | 'PROPIETARIO' }
+};

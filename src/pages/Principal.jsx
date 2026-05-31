@@ -17,6 +17,8 @@ import {
     renombrarDocumento
 } from "../services/documentoService.jsx";
 
+const API_URL = "http://localhost:8080/api/tfg-editor/usuario/";
+
 export default function Principal() {
 
     const usuario_nombre = sessionStorage.getItem("usuario_nombre");
@@ -58,26 +60,66 @@ export default function Principal() {
     const [showCompartirModal, setShowCompartirModal] = useState(false);
     const [itemACompartir, setItemACompartir] = useState(null);
 
+    // ← NUEVO: Permiso sobre la carpeta actual
+    const [permisoCarpetaActual, setPermisoCarpetaActual] = useState('PROPIETARIO');
+
 
     //se usa para comprobar si después de acceder al sistema y token es invalidado, por tanto se tiene que cerrar sesión
     useEffect(() => {
         const token = sessionStorage.getItem("token");
-        //console.log(token);
         if (!token) {
             navigate("/login");
         }
     }, []);
+
+    // ← NUEVO: Obtener permiso cuando cambia la carpeta actual
+    useEffect(() => {
+        const fetchPermiso = async () => {
+            const token = sessionStorage.getItem("token");
+
+            if (!carpetaActual) {
+                setPermisoCarpetaActual('PROPIETARIO');
+                return;
+            }
+
+            try {
+                // Si el usuario es el propietario de la carpeta actual
+                if (carpetaActual.usuarioId === Number(usuarioId)) {
+                    setPermisoCarpetaActual('PROPIETARIO');
+                    return;
+                }
+
+                // Obtener permiso del backend
+                const response = await fetch(
+                    `${API_URL}${usuarioId}/carpeta/${carpetaActual.id}/permiso`,
+                    {
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Content-Type': 'application/json'
+                        }
+                    }
+                );
+                const data = await response.json();
+                setPermisoCarpetaActual(data.permiso || 'LECTURA');
+            } catch (error) {
+                console.error("Error obteniendo permiso:", error);
+                setPermisoCarpetaActual('LECTURA');
+            }
+        };
+
+        fetchPermiso();
+    }, [carpetaActual, usuarioId]);
 
     //obtener las carpetas y documentos de usuario
     useEffect(() => {
         const fetchData = async () => {
             try {
                 const id = carpetaActual?.id || 0;
-                const dataCarpeta = await obtenerCarpetas(usuarioId, `${id}`); //el valor cero es la carpeta raíz
+                const dataCarpeta = await obtenerCarpetas(usuarioId, `${id}`);
                 console.log("carpetas:", dataCarpeta);
                 setCarpetas(dataCarpeta);
                 const dataDocumento = await obtenerDocumentos(usuarioId, `${id}`);
-                console.log("documentos:", dataCarpeta)
+                console.log("documentos:", dataDocumento);
                 setDocumentos(dataDocumento);
             } catch (error) {
                 console.error(error);
@@ -86,6 +128,23 @@ export default function Principal() {
 
         fetchData();
     }, [carpetaActual]);
+
+    // ← NUEVO: Helper para verificar permisos
+    const puedeEditar = () => {
+        return ['PROPIETARIO', 'ADMINISTRACION', 'EDICION'].includes(permisoCarpetaActual);
+    };
+
+    const puedeEliminar = () => {
+        return ['PROPIETARIO', 'ADMINISTRACION'].includes(permisoCarpetaActual);
+    };
+
+    const puedeCompartir = () => {
+        return ['PROPIETARIO', 'ADMINISTRACION'].includes(permisoCarpetaActual);
+    };
+
+    const puedeArrastrar = () => {
+        return puedeEditar();
+    };
 
     //función de crear carpeta
     const handleCrearCarpeta = async () => {
@@ -106,7 +165,7 @@ export default function Principal() {
             setCarpetas(data);
 
         } catch (error) {
-            setErrorNombre("Ya existe una carpeta con ese nombre");
+            setErrorNombre(error?.mensaje || "Ya existe una carpeta con ese nombre");
         }
     };
 
@@ -128,7 +187,7 @@ export default function Principal() {
             setDocumentos(data);
 
         } catch (error) {
-            setErrorNombre("Ya existe un documento con ese nombre");
+            setErrorNombre(error?.mensaje || "Ya existe un documento con ese nombre");
         }
     };
 
@@ -153,6 +212,7 @@ export default function Principal() {
     const irARaiz = () => {
         setRuta([]);
         setCarpetaActual(null);
+        setPermisoCarpetaActual('PROPIETARIO');
 
         navigate(`/usuario/${usuarioId}/carpeta/0`);
     };
@@ -221,19 +281,18 @@ export default function Principal() {
             console.error("Error renombrando:", error);
         }
     };
+
     //Cerrar menú de clic derecho al hacer click fuera
     useEffect(() => {
         const handleClick = () => setMenuContextual(null);
-
         window.addEventListener("click", handleClick);
-
         return () => window.removeEventListener("click", handleClick);
     }, []);
 
 
     //Arrastrar un elemento
     const handleDrop = async (nuevoPadreId) => {
-        if (!dragItem) return;
+        if (!dragItem || !puedeArrastrar()) return;
 
         try {
             if (dragItem.tipo === "carpeta") {
@@ -261,7 +320,6 @@ export default function Principal() {
     };
 
     //buscador
-    // Filtrar carpetas y documentos según el término de búsqueda
     const carpetasFiltradas = searchTerm
         ? carpetas.filter(carpeta =>
             carpeta.titulo.toLowerCase().includes(searchTerm.toLowerCase())
@@ -275,14 +333,6 @@ export default function Principal() {
         : documentos;
 
 
-
-
-
-
-
-
-
-
     return (
         <div className="container-fluid">
 
@@ -291,20 +341,26 @@ export default function Principal() {
 
                 {/* IZQUIERDA */}
                 <div className="topbar-left">
-                    <button
-                        className="btn-create"
-                        onClick={() => setShowCrearCarpeta(true)}
-                    >
-                        + Carpeta
-                    </button>
+                    {/* ← NUEVO: Botones solo si tiene permiso de edición */}
+                    {puedeEditar() && (
+                        <>
+                            <button
+                                className="btn-create"
+                                onClick={() => setShowCrearCarpeta(true)}
+                            >
+                                + Carpeta
+                            </button>
 
-                    <button
-                        className="btn-create"
-                        onClick={() => setShowCrearDocumento(true)}
-                    >
-                        + Documento
-                    </button>
+                            <button
+                                className="btn-create"
+                                onClick={() => setShowCrearDocumento(true)}
+                            >
+                                + Documento
+                            </button>
+                        </>
+                    )}
                 </div>
+
                 {/* BUSCADOR */}
                 <div className="topbar-center">
                     <div className="search-container">
@@ -326,6 +382,7 @@ export default function Principal() {
                         )}
                     </div>
                 </div>
+
                 {/* DERECHA */}
                 <div className="topbar-right">
                     <span className="user-name">{usuario_nombre}</span>
@@ -448,12 +505,12 @@ export default function Principal() {
             <div>
                 {/* CONTENIDO */}
                 <div className="breadcrumb">
-                <span
-                    className="breadcrumb-item"
-                    onClick={irARaiz}
-                >
-                    Mis apuntes
-                </span>
+                    <span
+                        className="breadcrumb-item"
+                        onClick={irARaiz}
+                    >
+                        Mis apuntes
+                    </span>
 
                     {ruta.map((carpeta, index) => (
                         <React.Fragment key={carpeta.id}>
@@ -461,11 +518,11 @@ export default function Principal() {
                             <span
                                 className="breadcrumb-item"
                                 onClick={() => navegarABreadcrumb(index)}
-                                onDragOver={(e) => e.preventDefault()}
-                                onDrop={() => handleDrop(carpeta.id)}
+                                onDragOver={(e) => puedeArrastrar() && e.preventDefault()}
+                                onDrop={() => puedeArrastrar() && handleDrop(carpeta.id)}
                             >
-                            {carpeta.titulo}
-                        </span>
+                                {carpeta.titulo}
+                            </span>
                         </React.Fragment>
                     ))}
                 </div>
@@ -473,10 +530,10 @@ export default function Principal() {
                 {/* RESULTADOS DE BÚSQUEDA */}
                 {searchTerm && (
                     <div className="search-results-info">
-                <span>
-                    Resultados para "<strong>{searchTerm}</strong>" —
-                    {carpetasFiltradas.length} carpetas, {documentosFiltrados.length} documentos
-                </span>
+                        <span>
+                            Resultados para "<strong>{searchTerm}</strong>" —
+                            {carpetasFiltradas.length} carpetas, {documentosFiltrados.length} documentos
+                        </span>
                         <button
                             className="clear-search-btn"
                             onClick={() => setSearchTerm("")}
@@ -505,16 +562,15 @@ export default function Principal() {
                     <div
                         key={carpeta.id}
                         className="item carpeta"
-                        draggable
-                        onDragStart={() =>
-                            setDragItem({ id: carpeta.id, tipo: "carpeta" })
-                        }
-                        onDragOver={(e) => e.preventDefault()}
-                        onDrop={() => handleDrop(carpeta.id)}
+                        draggable={puedeArrastrar()}
+                        onDragStart={puedeArrastrar() ? () =>
+                                setDragItem({ id: carpeta.id, tipo: "carpeta", elementoPadreId: carpeta.elementoPadreId })
+                            : undefined}
+                        onDragOver={(e) => puedeArrastrar() && e.preventDefault()}
+                        onDrop={() => puedeArrastrar() && handleDrop(carpeta.id)}
                         onClick={() => entrarEnCarpeta(carpeta)}
                         onContextMenu={(e) => {
                             e.preventDefault();
-
                             setMenuContextual({
                                 x: e.pageX,
                                 y: e.pageY,
@@ -543,17 +599,17 @@ export default function Principal() {
                     <div
                         key={doc.id}
                         className="item documento"
-                        draggable
-                        onDragStart={() =>
-                            setDragItem({ id: doc.id, tipo: "documento" })
-                        }
+                        draggable={puedeArrastrar()}
+                        onDragStart={puedeArrastrar() ? () =>
+                                setDragItem({ id: doc.id, tipo: "documento", elementoPadreId: doc.elementoPadreId })
+                            : undefined}
                         onClick={() => {
                             setSearchTerm("");
                             const carpetaId = doc.elementoPadreId ?? 0;
-                            window.open(`/usuario/${usuarioId}/carpeta/${carpetaId}/documento/${doc.id}`)}}
+                            window.open(`/usuario/${usuarioId}/carpeta/${carpetaId}/documento/${doc.id}`);
+                        }}
                         onContextMenu={(e) => {
                             e.preventDefault();
-
                             setMenuContextual({
                                 x: e.pageX,
                                 y: e.pageY,
@@ -585,36 +641,47 @@ export default function Principal() {
                             left: menuContextual.x
                         }}
                     >
-                        <div
-                            className="menu-item"
-                            onClick={() => {
-                                setItemARenombrar(menuContextual); // Nuevo estado
-                                setShowRenombrarModal(true);
-                                setMenuContextual(null);
-                            }}
-                        >
-                            Renombrar
-                        </div>
-                        <div
-                            className="menu-item"
-                            onClick={() => {
-                                setItemAEliminar(menuContextual);
-                                setShowEliminarModal(true);
-                                setMenuContextual(null);
-                            }}
-                        >
-                            Eliminar
-                        </div>
-                        <div
-                            className="menu-item"
-                            onClick={() => {
-                                setItemACompartir(menuContextual);
-                                setShowCompartirModal(true);
-                                setMenuContextual(null);
-                            }}
-                        >
-                            Compartir
-                        </div>
+                        {/* Renombrar: solo EDICION, ADMINISTRACION o PROPIETARIO */}
+                        {puedeEditar() && (
+                            <div
+                                className="menu-item"
+                                onClick={() => {
+                                    setItemARenombrar(menuContextual);
+                                    setShowRenombrarModal(true);
+                                    setMenuContextual(null);
+                                }}
+                            >
+                                Renombrar
+                            </div>
+                        )}
+
+                        {/* Eliminar: solo PROPIETARIO o ADMINISTRACION */}
+                        {puedeEliminar() && (
+                            <div
+                                className="menu-item"
+                                onClick={() => {
+                                    setItemAEliminar(menuContextual);
+                                    setShowEliminarModal(true);
+                                    setMenuContextual(null);
+                                }}
+                            >
+                                Eliminar
+                            </div>
+                        )}
+
+                        {/* Compartir: solo PROPIETARIO o ADMINISTRACION */}
+                        {puedeCompartir() && (!menuContextual.item.compartido || menuContextual.item.nivelPermiso === 'ADMINISTRACION') && (
+                            <div
+                                className="menu-item"
+                                onClick={() => {
+                                    setItemACompartir(menuContextual);
+                                    setShowCompartirModal(true);
+                                    setMenuContextual(null);
+                                }}
+                            >
+                                Compartir
+                            </div>
+                        )}
                     </div>
                 )}
 
@@ -646,6 +713,7 @@ export default function Principal() {
                         </div>
                     </div>
                 )}
+
                 {/*ventanilla para renombrar*/}
                 {showRenombrarModal && itemARenombrar && (
                     <div className="modal-overlay">
@@ -690,6 +758,7 @@ export default function Principal() {
                         recursoId={itemACompartir.item.id}
                         tipoRecurso={itemACompartir.tipo === "documento" ? "DOCUMENTO" : "CARPETA"}
                         tituloRecurso={itemACompartir.item.titulo}
+                        puedeAdministrar={true}
                         usuarioActualId={usuarioId}
                     />
                 )}

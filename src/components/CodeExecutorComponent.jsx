@@ -1,4 +1,3 @@
-// extensions/CodeExecutorComponent.jsx
 import { NodeViewWrapper } from '@tiptap/react';
 import { useState, useEffect, useRef } from 'react';
 import {
@@ -245,7 +244,9 @@ export default function CodeExecutorComponent({ node, updateAttributes, deleteNo
     const { languageId, code, stdin, output, error, status, conservarCodigo: conservarCodigoAttr, tiempoLimite: tiempoLimiteAttr,
         memoriaLimite: memoriaLimiteAttr, tiempoEjecucion, memoriaUsada } = node.attrs;
 
-    const [isEditing, setIsEditing] = useState(!code);
+    const isReadOnly = !editor?.isEditable;
+
+    const [isEditing, setIsEditing] = useState(!code && !isReadOnly);
     const [isExpanded, setIsExpanded] = useState(true);
     const [isExecuting, setIsExecuting] = useState(false);
     const [showOutput, setShowOutput] = useState(!!output || !!error);
@@ -263,7 +264,6 @@ export default function CodeExecutorComponent({ node, updateAttributes, deleteNo
     const [editTiempoLimite, setEditTiempoLimite] = useState(tiempoLimiteAttr || 5);
     const [editMemoriaLimite, setEditMemoriaLimite] = useState(memoriaLimiteAttr || 128);
 
-    // Deseleccionar completamente al montar y cuando se selecciona
     useEffect(() => {
         if (isInitialMount.current) {
             isInitialMount.current = false;
@@ -348,7 +348,6 @@ export default function CodeExecutorComponent({ node, updateAttributes, deleteNo
         deleteNode();
     };
 
-    // Solo prevenir selección en áreas de texto, NO en elementos interactivos
     const handleMouseDown = (e) => {
         if (e.target.closest('select, button, input, textarea, label')) {
             return;
@@ -378,12 +377,9 @@ export default function CodeExecutorComponent({ node, updateAttributes, deleteNo
     }, [conservarCodigoAttr]);
 
     useEffect(() => {
-        // Si acaba de cambiar de true a false, y el código NO es el template del lenguaje actual
         if (prevConservarCodigo.current === true && conservarCodigo === false) {
-            // Verificar si el código actual NO es el template del lenguaje seleccionado
             const templateActual = TEMPLATES[editLanguageId];
             if (editCode !== templateActual) {
-                // Forzar el cambio al template del lenguaje actual
                 setEditCode(templateActual || '');
             }
         }
@@ -396,9 +392,7 @@ export default function CodeExecutorComponent({ node, updateAttributes, deleteNo
         setEditMemoriaLimite(memoriaLimiteAttr || 128);
     }, [conservarCodigoAttr, tiempoLimiteAttr, memoriaLimiteAttr]);
 
-
-
-    if (isEditing) {
+    if (isEditing && !isReadOnly) {
         return (
             <NodeViewWrapper
                 ref={wrapperRef}
@@ -427,7 +421,6 @@ export default function CodeExecutorComponent({ node, updateAttributes, deleteNo
                     </div>
 
                     <div className="code-executor-edit-body">
-                        {/*tiempo de ejecución y memoria usada*/}
                         <div className="form-row">
                             <div className="form-group form-group-small">
                                 <label>Tiempo límite (segundos):</label>
@@ -464,20 +457,12 @@ export default function CodeExecutorComponent({ node, updateAttributes, deleteNo
                                     const newTemplate = TEMPLATES[newId] || '';
                                     setEditLanguageId(newId);
                                     if (!conservarCodigo) {
-                                        // NO conservar: siempre poner el template del nuevo lenguaje
                                         setEditCode(newTemplate);
                                     } else {
-                                        // Conservar: solo poner template si el código está vacío
                                         if (!editCode || editCode.trim() === '') {
                                             setEditCode(newTemplate);
                                         }
-                                        // Si hay código, se mantiene (no hacer nada)
                                     }
-                                    /*
-                                    // Solo cambiar el código si NO está marcado "conservar código" y el código actual es vacío o es template del lenguaje anterior
-                                    if (!conservarCodigo && (!editCode || editCode === TEMPLATES[editLanguageId])) {
-                                        setEditCode(TEMPLATES[newId] || '');
-                                    }*/
                                 }}
                                 className="language-select"
                             >
@@ -489,7 +474,6 @@ export default function CodeExecutorComponent({ node, updateAttributes, deleteNo
                             </select>
                         </div>
 
-                        {/* Checkbox para conservar código */}
                         <div className="form-group checkbox-group">
                             <label className="checkbox-label">
                                 <input
@@ -554,15 +538,15 @@ export default function CodeExecutorComponent({ node, updateAttributes, deleteNo
             >
                 <div className="code-executor-header">
                     <div className="header-left">
-            <span
-                className="language-badge"
-                style={{ backgroundColor: lenguajeActual.color + '20', color: lenguajeActual.color }}
-            >
-              {lenguajeActual.nombre}
-            </span>
+                        <span
+                            className="language-badge"
+                            style={{ backgroundColor: lenguajeActual.color + '20', color: lenguajeActual.color }}
+                        >
+                            {lenguajeActual.nombre}
+                        </span>
                         <span className="code-preview" onClick={() => setIsExpanded(!isExpanded)}>
-              {code?.split('\n')[0]?.substring(0, 40) || 'Sin código'}...
-            </span>
+                            {code?.split('\n')[0]?.substring(0, 40) || 'Sin código'}...
+                        </span>
                     </div>
 
                     <div className="header-actions">
@@ -573,29 +557,33 @@ export default function CodeExecutorComponent({ node, updateAttributes, deleteNo
                         >
                             {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
                         </button>
-                        <button
-                            className="btn-icon"
-                            onClick={() => setIsEditing(true)}
-                            title="Editar"
-                        >
-                            <Edit3 size={16} />
-                        </button>
-                        <button
-                            className="btn-icon danger"
-                            onClick={handleEliminar}
-                            title="Eliminar"
-                        >
-                            <Trash2 size={16} />
-                        </button>
+                        {!isReadOnly && (
+                            <>
+                                <button
+                                    className="btn-icon"
+                                    onClick={() => setIsEditing(true)}
+                                    title="Editar"
+                                >
+                                    <Edit3 size={16} />
+                                </button>
+                                <button
+                                    className="btn-icon danger"
+                                    onClick={handleEliminar}
+                                    title="Eliminar"
+                                >
+                                    <Trash2 size={16} />
+                                </button>
+                            </>
+                        )}
                     </div>
                 </div>
 
                 {isExpanded && (
                     <>
                         <div className="code-executor-code">
-              <pre>
-                <code>{code}</code>
-              </pre>
+                            <pre>
+                                <code>{code}</code>
+                            </pre>
                         </div>
 
                         {stdin && (
@@ -605,35 +593,37 @@ export default function CodeExecutorComponent({ node, updateAttributes, deleteNo
                             </div>
                         )}
 
-                        <div className="code-executor-toolbar">
-                            <button
-                                className={`btn-ejecutar ${isExecuting ? 'executing' : ''}`}
-                                onClick={handleEjecutar}
-                                disabled={isExecuting}
-                            >
-                                {isExecuting ? (
-                                    <>
-                                        <Loader2 size={16} className="spin" />
-                                        <span>Ejecutando...</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <Play size={16} fill="currentColor" />
-                                        <span>Ejecutar</span>
-                                    </>
-                                )}
-                            </button>
-
-                            {(output || error) && (
+                        {!isReadOnly && (
+                            <div className="code-executor-toolbar">
                                 <button
-                                    className="btn-toggle-output"
-                                    onClick={() => setShowOutput(!showOutput)}
+                                    className={`btn-ejecutar ${isExecuting ? 'executing' : ''}`}
+                                    onClick={handleEjecutar}
+                                    disabled={isExecuting}
                                 >
-                                    {showOutput ? 'Ocultar salida' : 'Ver salida'}
-                                    <ChevronDown size={14} className={showOutput ? 'open' : ''} />
+                                    {isExecuting ? (
+                                        <>
+                                            <Loader2 size={16} className="spin" />
+                                            <span>Ejecutando...</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Play size={16} fill="currentColor" />
+                                            <span>Ejecutar</span>
+                                        </>
+                                    )}
                                 </button>
-                            )}
-                        </div>
+
+                                {(output || error) && (
+                                    <button
+                                        className="btn-toggle-output"
+                                        onClick={() => setShowOutput(!showOutput)}
+                                    >
+                                        {showOutput ? 'Ocultar salida' : 'Ver salida'}
+                                        <ChevronDown size={14} className={showOutput ? 'open' : ''} />
+                                    </button>
+                                )}
+                            </div>
+                        )}
 
                         {showOutput && (output || error) && (
                             <div className="code-executor-output">

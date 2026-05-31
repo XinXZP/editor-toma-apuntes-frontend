@@ -5,13 +5,18 @@ import {
     Palette, Minus, X, GripVertical, Undo2, Redo2, Sigma,
     MousePointer2, PencilLine, Paintbrush
 } from 'lucide-react';
-import { recognizeShape, perfectShape } from '../extensions/shapeRecognizer';
+import {
+    improveStroke,
+    applySmoothing,
+    getStrokeCharacteristics
+} from '../extensions/shapeRecognizer';
 import FormulaInput from './FormulaInput';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import './DrawingComponent.css';
 
 import { createPortal } from 'react-dom';
+import html2canvas from 'html2canvas';
 
 const COLORS = [
     '#000000', '#ef4444', '#f97316', '#eab308',
@@ -52,11 +57,12 @@ function drawStrokeOnCanvas(ctx, stroke) {
 }
 
 export default function DrawingComponent(props) {
-    const { node, updateAttributes, deleteNode, selected } = props;
+    const { node, updateAttributes, deleteNode, selected, editor } = props;
+    const isReadOnly = !editor?.isEditable;
 
     const canvasRef = useRef(null);
     const containerRef = useRef(null);
-    const formulaRefs = useRef(new Map()); // ✅ Refs para medir fórmulas reales
+    const formulaRefs = useRef(new Map());
     const historyInitialized = useRef(false);
     const [isDrawing, setIsDrawing] = useState(false);
     const [currentStroke, setCurrentStroke] = useState(null);
@@ -66,21 +72,21 @@ export default function DrawingComponent(props) {
     const [isExpanded, setIsExpanded] = useState(false);
     const [showColorPicker, setShowColorPicker] = useState(false);
     const [showSizePicker, setShowSizePicker] = useState(false);
-    const [shapeRecognitionEnabled, setShapeRecognitionEnabled] = useState(true);
-    const [lastRecognizedShape, setLastRecognizedShape] = useState(null);
+    const [shapeImprovementEnabled, setShapeImprovementEnabled] = useState(true);
+    const [lastStrokeCharacteristics, setLastStrokeCharacteristics] = useState(null);
 
     const [showFormulaInput, setShowFormulaInput] = useState(false);
     const [formulaPlacementMode, setFormulaPlacementMode] = useState(false);
     const [pendingFormula, setPendingFormula] = useState(null);
 
-    // ✅ NUEVO: Modo selección dedicado
     const [selectMode, setSelectMode] = useState(false);
     const [selectedFormulaId, setSelectedFormulaId] = useState(null);
     const [isDraggingFormula, setIsDraggingFormula] = useState(false);
     const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
 
-    // ✅ NUEVO: Edición de fórmula
-    const [editingFormula, setEditingFormula] = useState(null); // { id, formula }
+    const [editingFormula, setEditingFormula] = useState(null);
+
+    const [smoothingEnabled, setSmoothingEnabled] = useState(true);
 
     const {
         strokes = [],
@@ -130,7 +136,6 @@ export default function DrawingComponent(props) {
         ? Math.min(window.innerHeight - 300, MAX_EXPANDED_HEIGHT, expandedHeight)
         : height;
 
-    // Dibujar trazos en el canvas
     useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -183,14 +188,12 @@ export default function DrawingComponent(props) {
         };
     };
 
-    // ✅ MEJORADO: Detectar fórmula usando dimensiones reales del DOM
     const getFormulaAtPosition = useCallback((clientX, clientY) => {
         const currentActions = history[historyIndex] || [];
         const currentFormulas = currentActions
             .filter(a => a.type === 'formula')
             .map(a => a.data);
 
-        // Buscar de atrás hacia adelante (la más reciente primero)
         for (let i = currentFormulas.length - 1; i >= 0; i--) {
             const formula = currentFormulas[i];
             const el = formulaRefs.current.get(formula.id);
@@ -199,11 +202,9 @@ export default function DrawingComponent(props) {
                 const rect = el.getBoundingClientRect();
                 const wrapperRect = el.parentElement.getBoundingClientRect();
 
-                // Coordenadas relativas al wrapper del canvas
                 const relX = clientX - wrapperRect.left;
                 const relY = clientY - wrapperRect.top;
 
-                // Margen de tolerancia ampliado (10px alrededor)
                 const tolerance = 10;
 
                 if (
@@ -219,10 +220,9 @@ export default function DrawingComponent(props) {
         return null;
     }, [history, historyIndex]);
 
-    // ✅ MEJORADO: Manejar mousedown en el wrapper completo (canvas + fórmulas)
     const handleWrapperMouseDown = useCallback((e) => {
+        if (isReadOnly) return;
         if (formulaPlacementMode) {
-            // Modo colocación: colocar fórmula
             if (e.type !== 'touchstart') {
                 e.preventDefault();
             }
@@ -265,7 +265,6 @@ export default function DrawingComponent(props) {
             return;
         }
 
-        // Verificar si se hizo click sobre una fórmula
         const clickedFormula = getFormulaAtPosition(e.clientX, e.clientY);
 
         if (clickedFormula) {
@@ -275,7 +274,6 @@ export default function DrawingComponent(props) {
             e.stopPropagation();
 
             if (selectMode) {
-                // Modo selección: seleccionar fórmula
                 setSelectedFormulaId(clickedFormula.id);
                 setIsDraggingFormula(true);
                 setDragOffset({
@@ -286,7 +284,6 @@ export default function DrawingComponent(props) {
             return;
         }
 
-        // Si no es fórmula y no estamos en modo selección, empezar a dibujar
         if (!selectMode) {
             setSelectedFormulaId(null);
             if (e.type !== 'touchstart') {
@@ -301,13 +298,12 @@ export default function DrawingComponent(props) {
                 tool: tool,
             });
         } else {
-            // Modo selección pero click en vacío: deseleccionar
             setSelectedFormulaId(null);
         }
-    }, [formulaPlacementMode, selectMode, tool, color, brushSize, pendingFormula, history, historyIndex, getFormulaAtPosition, updateAttributes]);
+    }, [formulaPlacementMode, selectMode, tool, color, brushSize, pendingFormula, history, historyIndex, getFormulaAtPosition, updateAttributes, isReadOnly]);
 
     const handleWrapperMouseMove = useCallback((e) => {
-        // Arrastrar fórmula seleccionada
+        if (isReadOnly) return;
         if (isDraggingFormula && selectedFormulaId && selectMode) {
             if (e.type !== 'touchmove') {
                 e.preventDefault();
@@ -340,7 +336,6 @@ export default function DrawingComponent(props) {
             return;
         }
 
-        // Dibujar
         if (!isDrawing || !currentStroke) return;
         if (e.type !== 'touchmove') {
             e.preventDefault();
@@ -373,29 +368,41 @@ export default function DrawingComponent(props) {
         ctx.lineTo(currentPoint.x, currentPoint.y);
         ctx.stroke();
         ctx.globalCompositeOperation = 'source-over';
-    }, [isDrawing, currentStroke, isDraggingFormula, selectedFormulaId, selectMode, dragOffset, history, historyIndex, updateAttributes]);
+    }, [isDrawing, currentStroke, isDraggingFormula, selectedFormulaId, selectMode, dragOffset, history, historyIndex, updateAttributes, isReadOnly]);
 
     const handleWrapperMouseUp = useCallback(() => {
+        if (isReadOnly) return;
         if (isDraggingFormula) {
             setIsDraggingFormula(false);
             return;
         }
 
         if (!isDrawing || !currentStroke) return;
-
         setIsDrawing(false);
 
         let finalStroke = currentStroke;
 
-        if (shapeRecognitionEnabled && tool === 'pen') {
-            const recognized = recognizeShape(currentStroke);
-            if (recognized) {
-                const perfect = perfectShape(recognized);
-                if (perfect) {
-                    finalStroke = perfect;
-                    setLastRecognizedShape(recognized.type);
-                }
-            }
+        if (smoothingEnabled && tool === 'pen') {
+            const smoothed = applySmoothing(currentStroke, {
+                size: brushSize * 2.5,
+                thinning: 0.5,
+                smoothing: 0.5,
+                streamline: 0.5,
+            });
+            finalStroke = smoothed;
+        }
+
+        if (shapeImprovementEnabled && tool === 'pen') {
+            finalStroke = improveStroke(finalStroke, {
+                epsilon: 5,
+                snapAngles: true,
+                sharpenCorners: true,
+                autoClose: true,
+                smooth: true
+            });
+
+            const characteristics = getStrokeCharacteristics(finalStroke.points);
+            setLastStrokeCharacteristics(characteristics);
         }
 
         const currentActions = history[historyIndex] || [];
@@ -413,10 +420,10 @@ export default function DrawingComponent(props) {
 
         updateAttributes({ strokes: newStrokes, formulas: newFormulas });
         setCurrentStroke(null);
-    }, [isDrawing, currentStroke, isDraggingFormula, history, historyIndex, shapeRecognitionEnabled, tool, updateAttributes]);
+    }, [isDrawing, currentStroke, isDraggingFormula, history, historyIndex, shapeImprovementEnabled, tool, brushSize, smoothingEnabled, updateAttributes, isReadOnly]);
 
-    // ✅ NUEVO: Editar fórmula seleccionada
     const editSelectedFormula = useCallback(() => {
+        if (isReadOnly) return;
         if (!selectedFormulaId) return;
 
         const currentActions = history[historyIndex] || [];
@@ -429,10 +436,10 @@ export default function DrawingComponent(props) {
             setEditingFormula({ id: formula.id, formula: formula.formula });
             setShowFormulaInput(true);
         }
-    }, [selectedFormulaId, history, historyIndex]);
+    }, [selectedFormulaId, history, historyIndex, isReadOnly]);
 
-    // ✅ NUEVO: Guardar fórmula editada
     const handleFormulaUpdate = useCallback((newLatex) => {
+        if (isReadOnly) return;
         if (!editingFormula) return;
 
         const currentActions = history[historyIndex] || [];
@@ -460,9 +467,10 @@ export default function DrawingComponent(props) {
         setEditingFormula(null);
         setShowFormulaInput(false);
         setSelectedFormulaId(null);
-    }, [editingFormula, history, historyIndex, updateAttributes]);
+    }, [editingFormula, history, historyIndex, updateAttributes, isReadOnly]);
 
     const deleteSelectedFormula = useCallback(() => {
+        if (isReadOnly) return;
         if (!selectedFormulaId) return;
 
         const currentActions = history[historyIndex] || [];
@@ -482,9 +490,10 @@ export default function DrawingComponent(props) {
 
         updateAttributes({ strokes: newStrokes, formulas: newFormulas });
         setSelectedFormulaId(null);
-    }, [selectedFormulaId, history, historyIndex, updateAttributes]);
+    }, [selectedFormulaId, history, historyIndex, updateAttributes, isReadOnly]);
 
     const handleFormulaInsert = useCallback((latex) => {
+        if (isReadOnly) return;
         setPendingFormula(latex);
         setShowFormulaInput(false);
         setFormulaPlacementMode(true);
@@ -493,7 +502,7 @@ export default function DrawingComponent(props) {
         if (canvasRef.current) {
             canvasRef.current.style.cursor = 'copy';
         }
-    }, []);
+    }, [isReadOnly]);
 
     const cancelFormulaPlacement = useCallback(() => {
         setFormulaPlacementMode(false);
@@ -505,6 +514,7 @@ export default function DrawingComponent(props) {
     }, []);
 
     const handleUndo = useCallback(() => {
+        if (isReadOnly) return;
         if (historyIndex <= 0) return;
         const newIndex = historyIndex - 1;
         const actions = history[newIndex] || [];
@@ -515,9 +525,10 @@ export default function DrawingComponent(props) {
         const newFormulas = actions.filter(a => a.type === 'formula').map(a => a.data);
 
         updateAttributes({ strokes: newStrokes, formulas: newFormulas });
-    }, [historyIndex, history, updateAttributes]);
+    }, [historyIndex, history, updateAttributes, isReadOnly]);
 
     const handleRedo = useCallback(() => {
+        if (isReadOnly) return;
         if (historyIndex >= history.length - 1) return;
         const newIndex = historyIndex + 1;
         const actions = history[newIndex] || [];
@@ -528,9 +539,10 @@ export default function DrawingComponent(props) {
         const newFormulas = actions.filter(a => a.type === 'formula').map(a => a.data);
 
         updateAttributes({ strokes: newStrokes, formulas: newFormulas });
-    }, [historyIndex, history, updateAttributes]);
+    }, [historyIndex, history, updateAttributes, isReadOnly]);
 
     const clearCanvas = useCallback(() => {
+        if (isReadOnly) return;
         setHistory(prev => {
             const newHistory = prev.slice(0, historyIndex + 1);
             newHistory.push([]);
@@ -539,9 +551,10 @@ export default function DrawingComponent(props) {
         setHistoryIndex(prev => prev + 1);
         setSelectedFormulaId(null);
         updateAttributes({ strokes: [], formulas: [] });
-    }, [historyIndex, updateAttributes]);
+    }, [historyIndex, updateAttributes, isReadOnly]);
 
     const undoLastStroke = useCallback(() => {
+        if (isReadOnly) return;
         const currentActions = history[historyIndex] || [];
         if (currentActions.length === 0) return;
 
@@ -559,14 +572,29 @@ export default function DrawingComponent(props) {
         const newFormulas = newActions.filter(a => a.type === 'formula').map(a => a.data);
 
         updateAttributes({ strokes: newStrokes, formulas: newFormulas });
-    }, [history, historyIndex, updateAttributes]);
+    }, [history, historyIndex, updateAttributes, isReadOnly]);
 
-    const downloadImage = () => {
-        const canvas = canvasRef.current;
-        const link = document.createElement('a');
-        link.download = `drawing-${Date.now()}.png`;
-        link.href = canvas.toDataURL('image/png');
-        link.click();
+    const downloadImage = async () => {
+        const wrapper = containerRef.current?.querySelector('.canvas-wrapper');
+        if (!wrapper) return;
+
+        try {
+            const canvas = await html2canvas(wrapper, {
+                backgroundColor: backgroundColor || '#ffffff',
+                scale: 2,
+                useCORS: true,
+                allowTaint: true,
+                logging: false,
+            });
+
+            const link = document.createElement('a');
+            link.download = `drawing-${Date.now()}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        } catch (error) {
+            console.error('Error generando imagen:', error);
+            alert('Error al generar la imagen');
+        }
     };
 
     const toggleExpand = () => {
@@ -615,13 +643,14 @@ export default function DrawingComponent(props) {
     useEffect(() => {
         const handleKeyDown = (e) => {
             if ((e.key === 'Delete' || e.key === 'Backspace') && selectedFormulaId && !showFormulaInput) {
+                if (isReadOnly) return;
                 e.preventDefault();
                 deleteSelectedFormula();
             }
         };
         document.addEventListener('keydown', handleKeyDown);
         return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [selectedFormulaId, deleteSelectedFormula, showFormulaInput]);
+    }, [selectedFormulaId, deleteSelectedFormula, showFormulaInput, isReadOnly]);
 
     const currentActions = history[historyIndex] || [];
     const currentFormulas = currentActions.filter(a => a.type === 'formula').map(a => a.data);
@@ -632,8 +661,7 @@ export default function DrawingComponent(props) {
                 <div className="drawing-expanded-overlay" onClick={() => setIsExpanded(false)} />
             )}
 
-            {/* Panel de fórmulas: inserción o edición */}
-            {showFormulaInput && createPortal(
+            {showFormulaInput && !isReadOnly && createPortal(
                 <div className="formula-input-overlay">
                     <FormulaInput
                         initialValue={editingFormula?.formula || ''}
@@ -647,7 +675,7 @@ export default function DrawingComponent(props) {
                 document.body
             )}
 
-            {formulaPlacementMode && (
+            {formulaPlacementMode && !isReadOnly && (
                 <div className="formula-placement-toast">
                     <span>Haz clic en el canvas para colocar la fórmula</span>
                     <button onClick={cancelFormulaPlacement}>Cancelar</button>
@@ -662,260 +690,291 @@ export default function DrawingComponent(props) {
                     maxWidth: isExpanded ? 'none' : `${DEFAULT_WIDTH}px`,
                 }}
             >
-                <div className="drawing-toolbar">
-                    <div className="toolbar-left">
-                        <div className="drag-handle" data-drag-handle title="Arrastrar">
-                            <GripVertical size={16} />
-                        </div>
+                {!isReadOnly && (
+                    <div className="drawing-toolbar">
+                        <div className="toolbar-left">
+                            <div className="drag-handle" data-drag-handle title="Arrastrar">
+                                <GripVertical size={16} />
+                            </div>
 
-                        {/* ✅ NUEVO: Botón modo selección */}
-                        <button
-                            className={`tool-btn ${selectMode ? 'active' : ''}`}
-                            onClick={() => {
-                                setSelectMode(!selectMode);
-                                setSelectedFormulaId(null);
-                                setTool('pen');
-                                cancelFormulaPlacement();
-                            }}
-                            title={selectMode ? 'Modo selección: ON' : 'Modo selección'}
-                        >
-                            <MousePointer2 size={16} />
-                        </button>
-
-                        <button
-                            className={`tool-btn ${tool === 'pen' && !selectMode ? 'active' : ''}`}
-                            onClick={() => {
-                                setTool('pen');
-                                setSelectMode(false);
-                                setSelectedFormulaId(null);
-                                cancelFormulaPlacement();
-                            }}
-                            title="Lápiz"
-                        >
-                            <Pencil size={16} />
-                        </button>
-                        <button
-                            className={`tool-btn ${tool === 'eraser' ? 'active' : ''}`}
-                            onClick={() => {
-                                setTool('eraser');
-                                setSelectMode(false);
-                                setSelectedFormulaId(null);
-                                cancelFormulaPlacement();
-                            }}
-                            title="Borrador"
-                        >
-                            <Eraser size={16} />
-                        </button>
-
-                        <div className="toolbar-divider"></div>
-
-                        <div className="color-picker-wrapper">
                             <button
-                                className="tool-btn color-btn"
+                                className={`tool-btn ${selectMode ? 'active' : ''}`}
                                 onClick={() => {
-                                    setShowColorPicker(!showColorPicker);
-                                    setShowSizePicker(false);
-                                }}
-                                title="Color"
-                                style={{ borderBottom: `3px solid ${color}` }}
-                            >
-                                <Palette size={16} />
-                            </button>
-
-                            {showColorPicker && (
-                                <div className="color-dropdown">
-                                    {COLORS.map((c) => (
-                                        <button
-                                            key={c}
-                                            className={`color-swatch ${color === c ? 'active' : ''}`}
-                                            style={{ backgroundColor: c }}
-                                            onClick={() => {
-                                                setColor(c);
-                                                setTool('pen');
-                                                setShowColorPicker(false);
-                                            }}
-                                        />
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="size-picker-wrapper">
-                            <button
-                                className="tool-btn size-btn"
-                                onClick={() => {
-                                    setShowSizePicker(!showSizePicker);
-                                    setShowColorPicker(false);
-                                }}
-                                title={`Grosor: ${brushSize}px`}
-                            >
-                                <div
-                                    className="brush-preview"
-                                    style={{
-                                        width: Math.min(brushSize, 20),
-                                        height: Math.min(brushSize, 20),
-                                        borderRadius: '50%',
-                                        backgroundColor: tool === 'eraser' ? '#ccc' : color,
-                                    }}
-                                />
-                            </button>
-
-                            {showSizePicker && (
-                                <div className="size-dropdown">
-                                    {BRUSH_SIZES.map((size) => (
-                                        <button
-                                            key={size}
-                                            className={`size-option ${brushSize === size ? 'active' : ''}`}
-                                            onClick={() => {
-                                                setBrushSize(size);
-                                                setShowSizePicker(false);
-                                            }}
-                                        >
-                                            <div
-                                                className="size-circle"
-                                                style={{
-                                                    width: size,
-                                                    height: size,
-                                                    borderRadius: '50%',
-                                                    backgroundColor: color,
-                                                }}
-                                            />
-                                            <span>{size}px</span>
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="toolbar-divider"></div>
-
-                        <button
-                            className="tool-btn"
-                            onClick={handleUndo}
-                            disabled={historyIndex <= 0}
-                            title="Deshacer"
-                        >
-                            <Undo2 size={16} />
-                        </button>
-                        <button
-                            className="tool-btn"
-                            onClick={handleRedo}
-                            disabled={historyIndex >= history.length - 1}
-                            title="Rehacer"
-                        >
-                            <Redo2 size={16} />
-                        </button>
-
-                        <div className="toolbar-divider"></div>
-
-                        <button
-                            className="tool-btn"
-                            onClick={undoLastStroke}
-                            disabled={currentActions.length === 0}
-                            title="Eliminar último elemento"
-                        >
-                            <Minus size={16} />
-                        </button>
-
-                        {/* ✅ Botón editar fórmula */}
-                        <button
-                            className={`tool-btn ${selectedFormulaId ? 'active' : ''}`}
-                            onClick={editSelectedFormula}
-                            disabled={!selectedFormulaId}
-                            title="Editar fórmula seleccionada"
-                        >
-                            <PencilLine size={16} />
-                        </button>
-
-                        <button
-                            className={`tool-btn danger ${selectedFormulaId ? 'active' : ''}`}
-                            onClick={deleteSelectedFormula}
-                            disabled={!selectedFormulaId}
-                            title="Eliminar fórmula seleccionada (Supr)"
-                        >
-                            <X size={16} />
-                        </button>
-
-                        <button
-                            className="tool-btn danger"
-                            onClick={clearCanvas}
-                            disabled={currentActions.length === 0}
-                            title="Limpiar todo"
-                        >
-                            <Paintbrush size={16} />
-                        </button>
-
-                        <div className="toolbar-divider"></div>
-
-                        <button
-                            className={`tool-btn ${showFormulaInput || formulaPlacementMode ? 'active' : ''}`}
-                            onClick={() => {
-                                if (formulaPlacementMode) {
+                                    setSelectMode(!selectMode);
+                                    setSelectedFormulaId(null);
+                                    setTool('pen');
                                     cancelFormulaPlacement();
-                                } else {
-                                    setShowFormulaInput(!showFormulaInput);
+                                }}
+                                title={selectMode ? 'Modo selección: ON' : 'Modo selección'}
+                            >
+                                <MousePointer2 size={16} />
+                            </button>
+
+                            <button
+                                className={`tool-btn ${tool === 'pen' && !selectMode ? 'active' : ''}`}
+                                onClick={() => {
+                                    setTool('pen');
                                     setSelectMode(false);
                                     setSelectedFormulaId(null);
-                                    setShowColorPicker(false);
-                                    setShowSizePicker(false);
-                                }
-                            }}
-                            title="Insertar fórmula matemática"
-                        >
-                            <Sigma size={16} />
-                        </button>
+                                    cancelFormulaPlacement();
+                                }}
+                                title="Lápiz"
+                            >
+                                <Pencil size={16} />
+                            </button>
+                            <button
+                                className={`tool-btn ${tool === 'eraser' ? 'active' : ''}`}
+                                onClick={() => {
+                                    setTool('eraser');
+                                    setSelectMode(false);
+                                    setSelectedFormulaId(null);
+                                    cancelFormulaPlacement();
+                                }}
+                                title="Borrador"
+                            >
+                                <Eraser size={16} />
+                            </button>
 
-                        <button
-                            className={`tool-btn ${shapeRecognitionEnabled ? 'active' : ''}`}
-                            onClick={() => setShapeRecognitionEnabled(!shapeRecognitionEnabled)}
-                            title={shapeRecognitionEnabled ? 'Reconocimiento: ON' : 'Reconocimiento: OFF'}
-                        >
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <polygon points="12 2 2 7 12 12 22 7 12 2" />
-                                <polyline points="2 17 12 22 22 17" />
-                                <polyline points="2 12 12 17 22 12" />
-                            </svg>
-                        </button>
+                            <div className="toolbar-divider"></div>
 
-                        {lastRecognizedShape && (
-                            <span className="shape-indicator" style={{
-                                fontSize: '11px',
-                                color: '#666',
-                                marginLeft: '4px',
-                                textTransform: 'capitalize'
-                            }}>
-                                {lastRecognizedShape}
-                            </span>
-                        )}
+                            <div className="color-picker-wrapper">
+                                <button
+                                    className="tool-btn color-btn"
+                                    onClick={() => {
+                                        setShowColorPicker(!showColorPicker);
+                                        setShowSizePicker(false);
+                                    }}
+                                    title="Color"
+                                    style={{ borderBottom: `3px solid ${color}` }}
+                                >
+                                    <Palette size={16} />
+                                </button>
+
+                                {showColorPicker && (
+                                    <div className="color-dropdown">
+                                        {COLORS.map((c) => (
+                                            <button
+                                                key={c}
+                                                className={`color-swatch ${color === c ? 'active' : ''}`}
+                                                style={{ backgroundColor: c }}
+                                                onClick={() => {
+                                                    setColor(c);
+                                                    setTool('pen');
+                                                    setShowColorPicker(false);
+                                                }}
+                                            />
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="size-picker-wrapper">
+                                <button
+                                    className="tool-btn size-btn"
+                                    onClick={() => {
+                                        setShowSizePicker(!showSizePicker);
+                                        setShowColorPicker(false);
+                                    }}
+                                    title={`Grosor: ${brushSize}px`}
+                                >
+                                    <div
+                                        className="brush-preview"
+                                        style={{
+                                            width: Math.min(brushSize, 20),
+                                            height: Math.min(brushSize, 20),
+                                            borderRadius: '50%',
+                                            backgroundColor: tool === 'eraser' ? '#ccc' : color,
+                                        }}
+                                    />
+                                </button>
+
+                                {showSizePicker && (
+                                    <div className="size-dropdown">
+                                        {BRUSH_SIZES.map((size) => (
+                                            <button
+                                                key={size}
+                                                className={`size-option ${brushSize === size ? 'active' : ''}`}
+                                                onClick={() => {
+                                                    setBrushSize(size);
+                                                    setShowSizePicker(false);
+                                                }}
+                                            >
+                                                <div
+                                                    className="size-circle"
+                                                    style={{
+                                                        width: size,
+                                                        height: size,
+                                                        borderRadius: '50%',
+                                                        backgroundColor: color,
+                                                    }}
+                                                />
+                                                <span>{size}px</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="toolbar-divider"></div>
+
+                            <button
+                                className="tool-btn"
+                                onClick={handleUndo}
+                                disabled={historyIndex <= 0}
+                                title="Deshacer"
+                            >
+                                <Undo2 size={16} />
+                            </button>
+                            <button
+                                className="tool-btn"
+                                onClick={handleRedo}
+                                disabled={historyIndex >= history.length - 1}
+                                title="Rehacer"
+                            >
+                                <Redo2 size={16} />
+                            </button>
+
+                            <div className="toolbar-divider"></div>
+
+                            <button
+                                className="tool-btn"
+                                onClick={undoLastStroke}
+                                disabled={currentActions.length === 0}
+                                title="Eliminar último elemento"
+                            >
+                                <Minus size={16} />
+                            </button>
+
+                            <button
+                                className={`tool-btn ${selectedFormulaId ? 'active' : ''}`}
+                                onClick={editSelectedFormula}
+                                disabled={!selectedFormulaId}
+                                title="Editar fórmula seleccionada"
+                            >
+                                <PencilLine size={16} />
+                            </button>
+
+                            <button
+                                className={`tool-btn danger ${selectedFormulaId ? 'active' : ''}`}
+                                onClick={deleteSelectedFormula}
+                                disabled={!selectedFormulaId}
+                                title="Eliminar fórmula seleccionada (Supr)"
+                            >
+                                <X size={16} />
+                            </button>
+
+                            <button
+                                className="tool-btn danger"
+                                onClick={clearCanvas}
+                                disabled={currentActions.length === 0}
+                                title="Limpiar todo"
+                            >
+                                <Paintbrush size={16} />
+                            </button>
+
+                            <div className="toolbar-divider"></div>
+
+                            <button
+                                className={`tool-btn ${showFormulaInput || formulaPlacementMode ? 'active' : ''}`}
+                                onClick={() => {
+                                    if (formulaPlacementMode) {
+                                        cancelFormulaPlacement();
+                                    } else {
+                                        setShowFormulaInput(!showFormulaInput);
+                                        setSelectMode(false);
+                                        setSelectedFormulaId(null);
+                                        setShowColorPicker(false);
+                                        setShowSizePicker(false);
+                                    }
+                                }}
+                                title="Insertar fórmula matemática"
+                            >
+                                <Sigma size={16} />
+                            </button>
+
+                            <button
+                                className={`tool-btn ${shapeImprovementEnabled ? 'active' : ''}`}
+                                onClick={() => setShapeImprovementEnabled(!shapeImprovementEnabled)}
+                                title={shapeImprovementEnabled ? 'Mejora de figuras: ON' : 'Mejora de figuras: OFF'}
+                            >
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                    <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                                    <polyline points="2 17 12 22 22 17" />
+                                    <polyline points="2 12 12 17 22 12" />
+                                </svg>
+                            </button>
+
+                            <button
+                                className={`tool-btn ${smoothingEnabled ? 'active' : ''}`}
+                                onClick={() => setSmoothingEnabled(!smoothingEnabled)}
+                                title={smoothingEnabled ? 'Suavizado: ON' : 'Suavizado: OFF'}
+                            >
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                    <path d="M3 12c0-4.97 4.03-9 9-9s9 4.03 9 9-4.03 9-9 9" />
+                                    <path d="M12 3c4.97 0 9 4.03 9 9" strokeDasharray="2 2" />
+                                </svg>
+                            </button>
+
+                            {lastStrokeCharacteristics && (
+                                <span className="shape-indicator" style={{
+                                    fontSize: '11px',
+                                    color: '#666',
+                                    marginLeft: '4px',
+                                }}>
+                                    {lastStrokeCharacteristics.isClosed ? 'Cerrado' : 'Abierto'} ·
+                                    Rectilineidad: {Math.round(lastStrokeCharacteristics.straightness * 100)}%
+                                </span>
+                            )}
+                        </div>
+
+                        <div className="toolbar-right">
+                            <button
+                                className="tool-btn"
+                                onClick={toggleExpand}
+                                title={isExpanded ? 'Contraer (Esc)' : 'Expandir'}
+                            >
+                                {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                            </button>
+                            <button
+                                className="tool-btn"
+                                onClick={downloadImage}
+                                title="Descargar imagen"
+                            >
+                                <Download size={16} />
+                            </button>
+                            <button
+                                className="tool-btn danger"
+                                onClick={deleteNode}
+                                title="Eliminar bloque"
+                            >
+                                <Trash2 size={16} />
+                            </button>
+                        </div>
                     </div>
+                )}
 
-                    <div className="toolbar-right">
-                        <button
-                            className="tool-btn"
-                            onClick={toggleExpand}
-                            title={isExpanded ? 'Contraer (Esc)' : 'Expandir'}
-                        >
-                            {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                        </button>
-                        <button
-                            className="tool-btn"
-                            onClick={downloadImage}
-                            title="Descargar imagen"
-                        >
-                            <Download size={16} />
-                        </button>
-                        <button
-                            className="tool-btn danger"
-                            onClick={deleteNode}
-                            title="Eliminar bloque"
-                        >
-                            <Trash2 size={16} />
-                        </button>
+                {isReadOnly && (
+                    <div className="drawing-toolbar read-only">
+                        <div className="toolbar-right">
+                            <button
+                                className="tool-btn"
+                                onClick={toggleExpand}
+                                title={isExpanded ? 'Contraer (Esc)' : 'Expandir'}
+                            >
+                                {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                            </button>
+                            <button
+                                className="tool-btn"
+                                onClick={downloadImage}
+                                title="Descargar imagen"
+                            >
+                                <Download size={16} />
+                            </button>
+                        </div>
                     </div>
-                </div>
+                )}
 
-                {/* Indicador de modo */}
-                {selectMode && (
+                {selectMode && !isReadOnly && (
                     <div className="mode-indicator">
                         <span>Modo selección</span>
                         {selectedFormulaId ? (
@@ -928,14 +987,14 @@ export default function DrawingComponent(props) {
 
                 <div
                     className="canvas-wrapper"
-                    style={{ position: 'relative', cursor: selectMode ? 'default' : (formulaPlacementMode ? 'copy' : (tool === 'eraser' ? 'cell' : 'crosshair')) }}
-                    onMouseDown={handleWrapperMouseDown}
-                    onMouseMove={handleWrapperMouseMove}
-                    onMouseUp={handleWrapperMouseUp}
-                    onMouseLeave={handleWrapperMouseUp}
-                    onTouchStart={handleWrapperMouseDown}
-                    onTouchMove={handleWrapperMouseMove}
-                    onTouchEnd={handleWrapperMouseUp}
+                    style={{ position: 'relative', cursor: isReadOnly ? 'default' : (formulaPlacementMode ? 'copy' : (tool === 'eraser' ? 'cell' : 'crosshair')) }}
+                    onMouseDown={isReadOnly ? undefined : handleWrapperMouseDown}
+                    onMouseMove={isReadOnly ? undefined : handleWrapperMouseMove}
+                    onMouseUp={isReadOnly ? undefined : handleWrapperMouseUp}
+                    onMouseLeave={isReadOnly ? undefined : handleWrapperMouseUp}
+                    onTouchStart={isReadOnly ? undefined : handleWrapperMouseDown}
+                    onTouchMove={isReadOnly ? undefined : handleWrapperMouseMove}
+                    onTouchEnd={isReadOnly ? undefined : handleWrapperMouseUp}
                 >
                     <canvas
                         ref={canvasRef}
@@ -948,7 +1007,6 @@ export default function DrawingComponent(props) {
                         }}
                     />
 
-                    {/* Fórmulas con ref para medición real */}
                     {currentFormulas.map((formula) => (
                         <div
                             key={formula.id}
@@ -966,7 +1024,7 @@ export default function DrawingComponent(props) {
                                 userSelect: 'none',
                                 zIndex: 10,
                             }}
-                            onDoubleClick={(e) => {
+                            onDoubleClick={isReadOnly ? undefined : (e) => {
                                 if (selectMode) {
                                     e.stopPropagation();
                                     setSelectedFormulaId(formula.id);

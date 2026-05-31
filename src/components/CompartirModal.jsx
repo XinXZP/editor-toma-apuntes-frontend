@@ -1,60 +1,25 @@
 import { useState, useEffect, useRef } from "react";
 import {
-    X,
-    Share2,
-    UserPlus,
-    Shield,
-    ShieldAlert,
-    ShieldX,
-    Trash2,
-    Search,
-    AlertCircle,
-    Check,
-    Loader2,
-    Users,
-    FolderOpen,
-    FileText
+    X, Share2, UserPlus, Shield, ShieldAlert, ShieldX,
+    Trash2, Search, AlertCircle, Check, Loader2, Users,
+    FolderOpen, FileText, Crown
 } from "lucide-react";
 import {
-    compartirRecurso,
-    obtenerPermisosRecurso,
-    actualizarPermiso,
-    revocarPermiso,
-    buscarUsuarios
+    compartirRecurso, obtenerPermisosRecurso, actualizarPermiso,
+    revocarPermiso, buscarUsuarios,
+    obtenerPropietario  // ← NUEVO
 } from "../services/compartirService";
 import "./CompartirModal.css";
 
 const NIVELES_PERMISO = [
-    {
-        value: "LECTURA",
-        label: "Lectura",
-        descripcion: "Solo puede ver el contenido",
-        icono: <Shield size={16} />,
-        color: "#3b82f6"
-    },
-    {
-        value: "EDICION",
-        label: "Edición",
-        descripcion: "Puede editar el contenido",
-        icono: <ShieldAlert size={16} />,
-        color: "#f59e0b"
-    },
-    {
-        value: "ADMINISTRACION",
-        label: "Administración",
-        descripcion: "Control total, puede compartir y eliminar",
-        icono: <ShieldX size={16} />,
-        color: "#ef4444"
-    }
+    { value: "LECTURA", label: "Lectura", descripcion: "Solo puede ver el contenido", icono: <Shield size={16} />, color: "#3b82f6" },
+    { value: "EDICION", label: "Edición", descripcion: "Puede editar el contenido", icono: <ShieldAlert size={16} />, color: "#f59e0b" },
+    { value: "ADMINISTRACION", label: "Administración", descripcion: "Control total, puede compartir y eliminar", icono: <ShieldX size={16} />, color: "#ef4444" }
 ];
 
 export default function CompartirModal({
-                                           isOpen,
-                                           onClose,
-                                           recursoId,
-                                           tipoRecurso,      // "DOCUMENTO" o "CARPETA"
-                                           tituloRecurso,
-                                           usuarioActualId
+                                           isOpen, onClose, recursoId, tipoRecurso,
+                                           tituloRecurso, usuarioActualId, puedeAdministrar
                                        }) {
     const [permisos, setPermisos] = useState([]);
     const [cargando, setCargando] = useState(false);
@@ -62,7 +27,9 @@ export default function CompartirModal({
     const [error, setError] = useState(null);
     const [exito, setExito] = useState(null);
 
-    // Estado para añadir nuevo usuario
+    // ← NUEVO: Estado para el nombre del propietario
+    const [nombrePropietario, setNombrePropietario] = useState("");
+
     const [busqueda, setBusqueda] = useState("");
     const [usuariosEncontrados, setUsuariosEncontrados] = useState([]);
     const [usuarioSeleccionado, setUsuarioSeleccionado] = useState(null);
@@ -78,12 +45,23 @@ export default function CompartirModal({
     const tipoLabel = esDocumento ? "documento" : "carpeta";
     const TipoIcono = esDocumento ? FileText : FolderOpen;
 
-    // Cargar permisos existentes al abrir
+    // Cargar permisos Y nombre del propietario al abrir
     useEffect(() => {
         if (isOpen && recursoId && usuarioActualId) {
             cargarPermisos();
+            cargarNombrePropietario();  // ← NUEVO
         }
     }, [isOpen, recursoId, usuarioActualId]);
+
+    // ← NUEVO: Función para cargar nombre del propietario
+    const cargarNombrePropietario = async () => {
+        try {
+            const data = await obtenerPropietario(usuarioActualId, recursoId, tipoRecurso);
+            setNombrePropietario(data.nombrePropietario);
+        } catch (err) {
+            setNombrePropietario("Propietario");
+        }
+    };
 
     // Limpiar estados al cerrar
     useEffect(() => {
@@ -95,19 +73,16 @@ export default function CompartirModal({
             setError(null);
             setExito(null);
             setDropdownsAbiertos({});
+            setNombrePropietario("");  // ← NUEVO
         }
     }, [isOpen]);
 
     // Cerrar al hacer click fuera
     useEffect(() => {
         function handleClickOutside(event) {
-            if (modalRef.current && !modalRef.current.contains(event.target)) {
-                onClose();
-            }
+            if (modalRef.current && !modalRef.current.contains(event.target)) onClose();
         }
-        if (isOpen) {
-            document.addEventListener("mousedown", handleClickOutside);
-        }
+        if (isOpen) document.addEventListener("mousedown", handleClickOutside);
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, [isOpen, onClose]);
 
@@ -116,9 +91,7 @@ export default function CompartirModal({
         function handleEscape(event) {
             if (event.key === "Escape") onClose();
         }
-        if (isOpen) {
-            document.addEventListener("keydown", handleEscape);
-        }
+        if (isOpen) document.addEventListener("keydown", handleEscape);
         return () => document.removeEventListener("keydown", handleEscape);
     }, [isOpen, onClose]);
 
@@ -137,9 +110,7 @@ export default function CompartirModal({
 
     // Búsqueda de usuarios con debounce
     useEffect(() => {
-        if (busquedaTimeout.current) {
-            clearTimeout(busquedaTimeout.current);
-        }
+        if (busquedaTimeout.current) clearTimeout(busquedaTimeout.current);
 
         if (busqueda.trim().length < 2) {
             setUsuariosEncontrados([]);
@@ -163,9 +134,7 @@ export default function CompartirModal({
         }, 400);
 
         return () => {
-            if (busquedaTimeout.current) {
-                clearTimeout(busquedaTimeout.current);
-            }
+            if (busquedaTimeout.current) clearTimeout(busquedaTimeout.current);
         };
     }, [busqueda, permisos, usuarioActualId]);
 
@@ -189,8 +158,7 @@ export default function CompartirModal({
 
             const nombreMostrado = usuarioSeleccionado.display ||
                 usuarioSeleccionado.nombre ||
-                usuarioSeleccionado.email ||
-                "Usuario";
+                usuarioSeleccionado.email || "Usuario";
             setExito(`${esDocumento ? "Documento" : "Carpeta"} compartido con ${nombreMostrado}`);
             setUsuarioSeleccionado(null);
             setBusqueda("");
@@ -198,7 +166,6 @@ export default function CompartirModal({
             setNivelPermisoSeleccionado("LECTURA");
 
             await cargarPermisos();
-
             setTimeout(() => setExito(null), 3000);
         } catch (err) {
             setError(typeof err === "string" ? err : `Error al compartir el ${tipoLabel}`);
@@ -223,9 +190,7 @@ export default function CompartirModal({
     };
 
     const handleRevocar = async (permisoId, nombreUsuario) => {
-        if (!window.confirm(`¿Estás seguro de que quieres revocar el acceso de ${nombreUsuario}?`)) {
-            return;
-        }
+        if (!window.confirm(`¿Estás seguro de que quieres revocar el acceso de ${nombreUsuario}?`)) return;
 
         setCargando(true);
         setError(null);
@@ -255,6 +220,11 @@ export default function CompartirModal({
         return "Usuario";
     };
 
+    // ← NUEVO: Obtener inicial del propietario
+    const getInicialPropietario = () => {
+        return nombrePropietario ? nombrePropietario[0].toUpperCase() : "P";
+    };
+
     if (!isOpen) return null;
 
     return (
@@ -279,7 +249,7 @@ export default function CompartirModal({
                     </p>
                 </div>
 
-                {/* Mensajes de error/éxito */}
+                {/* Mensajes */}
                 {error && (
                     <div className="mensaje-error-compartir">
                         <AlertCircle size={16} />
@@ -294,132 +264,119 @@ export default function CompartirModal({
                 )}
 
                 {/* Sección: Añadir persona */}
-                <div className="seccion-anadir">
-                    <h4 className="seccion-titulo">
-                        <UserPlus size={16} />
-                        Añadir personas
-                    </h4>
+                {puedeAdministrar && (
+                    <div className="seccion-anadir">
+                        <h4 className="seccion-titulo">
+                            <UserPlus size={16} />
+                            Añadir personas
+                        </h4>
 
-                    <div className="busqueda-container">
-                        <div className="busqueda-input-wrapper">
-                            <Search size={16} className="busqueda-icono" />
-                            <input
-                                type="text"
-                                className="busqueda-input"
-                                placeholder="Buscar por nombre o email..."
-                                value={busqueda}
-                                onChange={(e) => {
-                                    setBusqueda(e.target.value);
-                                    setUsuarioSeleccionado(null);
-                                    setError(null);
-                                }}
-                                disabled={cargando}
-                            />
-                            {buscandoUsuarios && (
-                                <Loader2 size={16} className="busqueda-spinner" />
+                        <div className="busqueda-container">
+                            <div className="busqueda-input-wrapper">
+                                <Search size={16} className="busqueda-icono" />
+                                <input
+                                    type="text"
+                                    className="busqueda-input"
+                                    placeholder="Buscar por nombre o email..."
+                                    value={busqueda}
+                                    onChange={(e) => {
+                                        setBusqueda(e.target.value);
+                                        setUsuarioSeleccionado(null);
+                                        setError(null);
+                                    }}
+                                    disabled={cargando}
+                                />
+                                {buscandoUsuarios && <Loader2 size={16} className="busqueda-spinner" />}
+                            </div>
+
+                            {usuariosEncontrados.length > 0 && !usuarioSeleccionado && (
+                                <div className="usuarios-dropdown">
+                                    {usuariosEncontrados.map((usuario) => {
+                                        const displayText = getDisplayText(usuario);
+                                        return (
+                                            <button
+                                                key={usuario.id}
+                                                className="usuario-item"
+                                                onClick={() => {
+                                                    setUsuarioSeleccionado(usuario);
+                                                    setBusqueda(displayText);
+                                                    setUsuariosEncontrados([]);
+                                                    setError(null);
+                                                }}
+                                            >
+                                                <div className="usuario-avatar">
+                                                    {displayText[0]?.toUpperCase() || "?"}
+                                                </div>
+                                                <div className="usuario-info">
+                                                    <span className="usuario-nombre">{displayText}</span>
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+
+                            {busqueda.trim().length >= 2 && !buscandoUsuarios && usuariosEncontrados.length === 0 && !usuarioSeleccionado && (
+                                <div className="usuarios-dropdown vacio">
+                                    <span className="sin-resultados">No se encontraron usuarios</span>
+                                </div>
                             )}
                         </div>
 
-                        {/* Dropdown de resultados de búsqueda */}
-                        {usuariosEncontrados.length > 0 && !usuarioSeleccionado && (
-                            <div className="usuarios-dropdown">
-                                {usuariosEncontrados.map((usuario) => {
-                                    const displayText = getDisplayText(usuario);
-                                    return (
-                                        <button
-                                            key={usuario.id}
-                                            className="usuario-item"
-                                            onClick={() => {
-                                                setUsuarioSeleccionado(usuario);
-                                                setBusqueda(displayText);
-                                                setUsuariosEncontrados([]);
-                                                setError(null);
-                                            }}
-                                        >
-                                            <div className="usuario-avatar">
-                                                {displayText[0]?.toUpperCase() || "?"}
-                                            </div>
-                                            <div className="usuario-info">
-                                                <span className="usuario-nombre">
-                                                    {displayText}
-                                                </span>
-                                            </div>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
+                        {/* Selector de nivel de permiso */}
+                        {usuarioSeleccionado && (
+                            <div className="permiso-selector">
+                                <span className="permiso-label">Nivel de acceso:</span>
+                                <div className="permiso-dropdown-container">
+                                    <button
+                                        className="permiso-dropdown-btn"
+                                        onClick={() => setMostrarDropdownNivel(!mostrarDropdownNivel)}
+                                    >
+                                        {(() => {
+                                            const info = getNivelInfo(nivelPermisoSeleccionado);
+                                            return (
+                                                <>
+                                                    <span style={{ color: info.color }}>{info.icono}</span>
+                                                    <span>{info.label}</span>
+                                                </>
+                                            );
+                                        })()}
+                                    </button>
 
-                        {busqueda.trim().length >= 2 && !buscandoUsuarios && usuariosEncontrados.length === 0 && !usuarioSeleccionado && (
-                            <div className="usuarios-dropdown vacio">
-                                <span className="sin-resultados">No se encontraron usuarios</span>
+                                    {mostrarDropdownNivel && (
+                                        <div className="permiso-dropdown-menu">
+                                            {NIVELES_PERMISO.map((nivel) => (
+                                                <button
+                                                    key={nivel.value}
+                                                    className={`permiso-dropdown-item ${nivelPermisoSeleccionado === nivel.value ? "active" : ""}`}
+                                                    onClick={() => {
+                                                        setNivelPermisoSeleccionado(nivel.value);
+                                                        setMostrarDropdownNivel(false);
+                                                    }}
+                                                >
+                                                    <span style={{ color: nivel.color }}>{nivel.icono}</span>
+                                                    <div className="permiso-dropdown-info">
+                                                        <span className="permiso-dropdown-label">{nivel.label}</span>
+                                                        <span className="permiso-dropdown-desc">{nivel.descripcion}</span>
+                                                    </div>
+                                                    {nivelPermisoSeleccionado === nivel.value && <Check size={14} />}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <button className="btn-compartir" onClick={handleCompartir} disabled={cargando}>
+                                    {cargando ? (
+                                        <><Loader2 size={16} className="spinner" /> Compartiendo...</>
+                                    ) : (
+                                        <><Share2 size={16} /> Compartir</>
+                                    )}
+                                </button>
                             </div>
                         )}
                     </div>
-
-                    {/* Selector de nivel de permiso */}
-                    {usuarioSeleccionado && (
-                        <div className="permiso-selector">
-                            <span className="permiso-label">Nivel de acceso:</span>
-                            <div className="permiso-dropdown-container">
-                                <button
-                                    className="permiso-dropdown-btn"
-                                    onClick={() => setMostrarDropdownNivel(!mostrarDropdownNivel)}
-                                >
-                                    {(() => {
-                                        const info = getNivelInfo(nivelPermisoSeleccionado);
-                                        return (
-                                            <>
-                                                <span style={{ color: info.color }}>{info.icono}</span>
-                                                <span>{info.label}</span>
-                                            </>
-                                        );
-                                    })()}
-                                </button>
-
-                                {mostrarDropdownNivel && (
-                                    <div className="permiso-dropdown-menu">
-                                        {NIVELES_PERMISO.map((nivel) => (
-                                            <button
-                                                key={nivel.value}
-                                                className={`permiso-dropdown-item ${nivelPermisoSeleccionado === nivel.value ? "active" : ""}`}
-                                                onClick={() => {
-                                                    setNivelPermisoSeleccionado(nivel.value);
-                                                    setMostrarDropdownNivel(false);
-                                                }}
-                                            >
-                                                <span style={{ color: nivel.color }}>{nivel.icono}</span>
-                                                <div className="permiso-dropdown-info">
-                                                    <span className="permiso-dropdown-label">{nivel.label}</span>
-                                                    <span className="permiso-dropdown-desc">{nivel.descripcion}</span>
-                                                </div>
-                                                {nivelPermisoSeleccionado === nivel.value && <Check size={14} />}
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-
-                            <button
-                                className="btn-compartir"
-                                onClick={handleCompartir}
-                                disabled={cargando}
-                            >
-                                {cargando ? (
-                                    <>
-                                        <Loader2 size={16} className="spinner" />
-                                        Compartiendo...
-                                    </>
-                                ) : (
-                                    <>
-                                        <Share2 size={16} />
-                                        Compartir
-                                    </>
-                                )}
-                            </button>
-                        </div>
-                    )}
-                </div>
+                )}
 
                 {/* Sección: Personas con acceso */}
                 <div className="seccion-permisos">
@@ -433,28 +390,34 @@ export default function CompartirModal({
                         <div className="sin-permisos">
                             <Shield size={32} />
                             <p>Esta {tipoLabel} no está compartida con nadie</p>
-                            <span>Solo tú tienes acceso</span>
+                            <span>Solo el propietario tiene acceso</span>
                         </div>
                     ) : (
                         <div className="lista-permisos">
-                            {/* Propietario (tú) */}
+                            {/* ← CORREGIDO: Propietario con nombre real */}
                             <div className="permiso-item propietario">
                                 <div className="permiso-usuario">
                                     <div className="usuario-avatar propietario-avatar">
-                                        YO
+                                        {getInicialPropietario()}
                                     </div>
                                     <div className="usuario-info">
-                                        <span className="usuario-nombre">Tú (propietario)</span>
+                                        <span className="usuario-nombre">
+                                            {nombrePropietario || "..."} (propietario)
+                                        </span>
                                         <span className="usuario-email">Control total</span>
                                     </div>
                                 </div>
-                                <span className="permiso-nivel propietario">Propietario</span>
+                                <span className="permiso-nivel propietario">
+                                    <Crown size={14} style={{ marginRight: 4 }} />
+                                    Propietario
+                                </span>
                             </div>
 
                             {/* Usuarios compartidos */}
                             {permisos.map((permiso) => {
                                 const nivelInfo = getNivelInfo(permiso.nivelPermiso);
                                 const displayName = getDisplayText(permiso);
+
                                 return (
                                     <div key={permiso.id} className="permiso-item">
                                         <div className="permiso-usuario">
@@ -462,59 +425,65 @@ export default function CompartirModal({
                                                 {displayName[0]?.toUpperCase() || "?"}
                                             </div>
                                             <div className="usuario-info">
-                                                <span className="usuario-nombre">
-                                                    {displayName}
-                                                </span>
+                                                <span className="usuario-nombre">{displayName}</span>
                                                 <span className="compartido-por">
-                                                    Compartido por {permiso.compartidoPorNombre || "ti"}
+                                                    Compartido por {permiso.compartidoPor || "ti"}
                                                 </span>
                                             </div>
                                         </div>
 
                                         <div className="permiso-acciones">
-                                            <div className="permiso-dropdown-container">
-                                                <button
-                                                    className="permiso-nivel-btn"
-                                                    onClick={() => {
-                                                        setDropdownsAbiertos(prev => ({
-                                                            ...prev,
-                                                            [permiso.id]: !prev[permiso.id]
-                                                        }));
-                                                    }}
-                                                    style={{ color: nivelInfo.color }}
-                                                >
-                                                    {nivelInfo.icono}
-                                                    <span>{nivelInfo.label}</span>
-                                                </button>
+                                            {puedeAdministrar ? (
+                                                <>
+                                                    <div className="permiso-dropdown-container">
+                                                        <button
+                                                            className="permiso-nivel-btn"
+                                                            onClick={() => {
+                                                                setDropdownsAbiertos(prev => ({
+                                                                    ...prev,
+                                                                    [permiso.id]: !prev[permiso.id]
+                                                                }));
+                                                            }}
+                                                            style={{ color: nivelInfo.color }}
+                                                        >
+                                                            {nivelInfo.icono}
+                                                            <span>{nivelInfo.label}</span>
+                                                        </button>
 
-                                                {dropdownsAbiertos[permiso.id] && (
-                                                    <div className="permiso-dropdown-menu permiso-cambio">
-                                                        {NIVELES_PERMISO.map((nivel) => (
-                                                            <button
-                                                                key={nivel.value}
-                                                                className={`permiso-dropdown-item ${permiso.nivelPermiso === nivel.value ? "active" : ""}`}
-                                                                onClick={() => {
-                                                                    handleActualizarPermiso(permiso.id, nivel.value);
-                                                                    setDropdownsAbiertos({});
-                                                                }}
-                                                            >
-                                                                <span style={{ color: nivel.color }}>{nivel.icono}</span>
-                                                                <span>{nivel.label}</span>
-                                                                {permiso.nivelPermiso === nivel.value && <Check size={14} />}
-                                                            </button>
-                                                        ))}
+                                                        {dropdownsAbiertos[permiso.id] && (
+                                                            <div className="permiso-dropdown-menu permiso-cambio">
+                                                                {NIVELES_PERMISO.map((nivel) => (
+                                                                    <button
+                                                                        key={nivel.value}
+                                                                        className={`permiso-dropdown-item ${permiso.nivelPermiso === nivel.value ? "active" : ""}`}
+                                                                        onClick={() => {
+                                                                            handleActualizarPermiso(permiso.id, nivel.value);
+                                                                            setDropdownsAbiertos({});
+                                                                        }}
+                                                                    >
+                                                                        <span style={{ color: nivel.color }}>{nivel.icono}</span>
+                                                                        <span>{nivel.label}</span>
+                                                                        {permiso.nivelPermiso === nivel.value && <Check size={14} />}
+                                                                    </button>
+                                                                ))}
+                                                            </div>
+                                                        )}
                                                     </div>
-                                                )}
-                                            </div>
 
-                                            <button
-                                                className="btn-revocar"
-                                                onClick={() => handleRevocar(permiso.id, displayName)}
-                                                title="Revocar acceso"
-                                                disabled={cargando}
-                                            >
-                                                <Trash2 size={14} />
-                                            </button>
+                                                    <button
+                                                        className="btn-revocar"
+                                                        onClick={() => handleRevocar(permiso.id, displayName)}
+                                                        title="Revocar acceso"
+                                                        disabled={cargando}
+                                                    >
+                                                        <Trash2 size={14} />
+                                                    </button>
+                                                </>
+                                            ) : (
+                                                <span className="permiso-nivel" style={{ color: nivelInfo.color }}>
+                                                    {nivelInfo.icono} {nivelInfo.label}
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
                                 );

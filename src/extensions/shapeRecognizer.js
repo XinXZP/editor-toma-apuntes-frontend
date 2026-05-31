@@ -1,311 +1,307 @@
 // shapeRecognizer.js
-// Algoritmo de reconocimiento de figuras geométricas basado en análisis de puntos
+// Mejora de trazos SIN reconocer la figura específica
+// Combina: suavizado + simplificación + snapping + enderezamiento
 
-/**
- * Calcula la distancia entre dos puntos
- */
-function distance(p1, p2) {
-    return Math.sqrt((p1.x - p2.x) ** 2 + (p1.y - p2.y) ** 2);
+import { getStroke } from 'perfect-freehand';
+
+// ============================================================
+// CONFIGURACIÓN
+// ============================================================
+
+const SNAP_ANGLE = 15 * (Math.PI / 180);        // 15 grados para snapping
+const CORNER_ANGLE = 30 * (Math.PI / 180);      // Umbral para detectar esquina
+const CLOSE_THRESHOLD = 0.15;                   // 15% del perímetro para cerrar
+const MIN_POINTS_FOR_SHAPE = 8;
+
+// ============================================================
+// MATH UTILS
+// ============================================================
+
+const dist = (p1, p2) => Math.hypot(p1.x - p2.x, p1.y - p2.y);
+const angle = (p1, p2) => Math.atan2(p2.y - p1.y, p2.x - p1.x);
+const mid = (p1, p2) => ({ x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 });
+
+function pathLength(points) {
+    return points.slice(1).reduce((d, p, i) => d + dist(p, points[i]), 0);
 }
 
-/**
- * Calcula el ángulo entre tres puntos (p1-p2-p3)
- */
-function angle(p1, p2, p3) {
-    const a = distance(p1, p2);
-    const b = distance(p2, p3);
-    const c = distance(p1, p3);
-    return Math.acos((a * a + b * b - c * c) / (2 * a * b)) * (180 / Math.PI);
-}
+// ============================================================
+// 1. SIMPLIFICACIÓN RAMER-DOUGLAS-PEUCKER
+// Reduce puntos manteniendo la forma
+// ============================================================
 
-/**
- * Detecta si los puntos forman una línea recta
- */
-function isLine(points, tolerance = 15) {
-    if (points.length < 2) return false;
-
-    const start = points[0];
-    const end = points[points.length - 1];
-    const totalDist = distance(start, end);
-
-    if (totalDist < 20) return false; // Muy corto
-
-    // Calcular desviación de los puntos respecto a la línea recta
-    let maxDeviation = 0;
-    for (let i = 1; i < points.length - 1; i++) {
-        const p = points[i];
-        // Distancia punto-línea
-        const area = Math.abs(
-            (end.y - start.y) * p.x - (end.x - start.x) * p.y + end.x * start.y - end.y * start.x
-        );
-        const deviation = area / totalDist;
-        maxDeviation = Math.max(maxDeviation, deviation);
-    }
-
-    return maxDeviation < tolerance;
-}
-
-/**
- * Detecta si es un círculo analizando la distancia al centro
- */
-function isCircle(points, tolerance = 0.2) {
-    if (points.length < 10) return false;
-
-    // Calcular centro aproximado
-    const centerX = points.reduce((s, p) => s + p.x, 0) / points.length;
-    const centerY = points.reduce((s, p) => s + p.y, 0) / points.length;
-    const center = { x: centerX, y: centerY };
-
-    // Calcular radio promedio
-    const radii = points.map(p => distance(p, center));
-    const avgRadius = radii.reduce((s, r) => s + r, 0) / radii.length;
-
-    if (avgRadius < 15) return false; // Muy pequeño
-
-    // Verificar que todos los puntos estén a distancia similar del centro
-    const variance = radii.reduce((s, r) => s + Math.abs(r - avgRadius), 0) / radii.length;
-    const ratio = variance / avgRadius;
-
-    // Verificar que el trazo sea cerrado o casi cerrado
-    const startEndDist = distance(points[0], points[points.length - 1]);
-    const isClosed = startEndDist < avgRadius * 0.5;
-
-    return ratio < tolerance && (isClosed || points.length > 30);
-}
-
-/**
- * Detecta polígonos (triángulo, rectángulo, pentágono, etc.)
- * Usa el algoritmo de Ramer-Douglas-Peucker para simplificar
- */
-function detectPolygon(points, angleTolerance = 30) {
-    if (points.length < 6) return null;
-
-    // Simplificar con RDP
-    const simplified = ramerDouglasPeucker(points, 10);
-    if (simplified.length < 3) return null;
-
-    // Calcular ángulos en cada vértice
-    const angles = [];
-    for (let i = 0; i < simplified.length; i++) {
-        const prev = simplified[(i - 1 + simplified.length) % simplified.length];
-        const curr = simplified[i];
-        const next = simplified[(i + 1) % simplified.length];
-        angles.push(angle(prev, curr, next));
-    }
-
-    const numVertices = simplified.length;
-    const avgAngle = angles.reduce((s, a) => s + a, 0) / angles.length;
-
-    // Detectar tipo basado en número de vértices
-    const startEndDist = distance(points[0], points[points.length - 1]);
-    const isClosed = startEndDist < distance(points[0], points[Math.floor(points.length / 2)]) * 0.3;
-
-    // Si no está cerrado y tiene 4 puntos, podría ser rectángulo abierto
-    if (!isClosed && numVertices >= 4 && numVertices <= 5) {
-        // Verificar si es rectángulo (ángulos cercanos a 90°)
-        const rightAngles = angles.filter(a => Math.abs(a - 90) < angleTolerance).length;
-        if (rightAngles >= 2) return { type: 'rectangle', points: simplified, isClosed: false };
-    }
-
-    if (!isClosed) return null;
-
-    // Figuras cerradas
-    if (numVertices === 3) return { type: 'triangle', points: simplified };
-    if (numVertices === 4) {
-        const rightAngles = angles.filter(a => Math.abs(a - 90) < angleTolerance).length;
-        if (rightAngles >= 3) return { type: 'rectangle', points: simplified };
-        return { type: 'quadrilateral', points: simplified };
-    }
-    if (numVertices === 5) return { type: 'pentagon', points: simplified };
-    if (numVertices === 6) return { type: 'hexagon', points: simplified };
-
-    return { type: 'polygon', sides: numVertices, points: simplified };
-}
-
-/**
- * Algoritmo Ramer-Douglas-Peucker para simplificar polilíneas
- */
-function ramerDouglasPeucker(points, epsilon) {
+function rdpSimplify(points, epsilon) {
     if (points.length <= 2) return points;
 
-    let maxDist = 0;
-    let index = 0;
-    const end = points.length - 1;
+    function findFarthest(start, end) {
+        let maxDist = 0;
+        let index = start;
 
-    for (let i = 1; i < end; i++) {
-        const dist = perpendicularDistance(points[i], points[0], points[end]);
-        if (dist > maxDist) {
-            index = i;
-            maxDist = dist;
+        for (let i = start + 1; i < end; i++) {
+            const d = pointToLineDistance(points[i], points[start], points[end]);
+            if (d > maxDist) {
+                maxDist = d;
+                index = i;
+            }
+        }
+        return { index, maxDist };
+    }
+
+    function pointToLineDistance(p, lineStart, lineEnd) {
+        const A = lineEnd.y - lineStart.y;
+        const B = lineStart.x - lineEnd.x;
+        const C = lineEnd.x * lineStart.y - lineStart.x * lineEnd.y;
+        return Math.abs(A * p.x + B * p.y + C) / Math.hypot(A, B);
+    }
+
+    function simplifyRecursive(start, end, eps, result) {
+        if (end <= start + 1) {
+            if (!result.includes(points[start])) result.push(points[start]);
+            return;
+        }
+
+        const { index, maxDist } = findFarthest(start, end);
+
+        if (maxDist > eps) {
+            simplifyRecursive(start, index, eps, result);
+            simplifyRecursive(index, end, eps, result);
+        } else {
+            if (!result.includes(points[start])) result.push(points[start]);
         }
     }
 
-    if (maxDist > epsilon) {
-        const left = ramerDouglasPeucker(points.slice(0, index + 1), epsilon);
-        const right = ramerDouglasPeucker(points.slice(index), epsilon);
-        return [...left.slice(0, -1), ...right];
+    const result = [points[0]];
+    simplifyRecursive(0, points.length - 1, epsilon, result);
+    result.push(points[points.length - 1]);
+
+    return result;
+}
+
+// ============================================================
+// 2. SNAPPING A ÁNGULOS COMUNES
+// Endereza líneas casi horizontales/verticales/diagonales
+// ============================================================
+
+function snapAngles(points) {
+    if (points.length < 3) return points;
+
+    const snapped = [points[0]];
+
+    for (let i = 1; i < points.length; i++) {
+        const prev = snapped[snapped.length - 1];
+        const curr = points[i];
+        const a = angle(prev, curr);
+
+        // Ángulos a los que hacer snap: 0°, 45°, 90°, 135°, etc.
+        const snapTargets = [0, Math.PI / 4, Math.PI / 2, 3 * Math.PI / 4, Math.PI, -3 * Math.PI / 4, -Math.PI / 2, -Math.PI / 4];
+
+        let bestAngle = a;
+        let minDiff = Infinity;
+
+        for (const target of snapTargets) {
+            let diff = Math.abs(a - target);
+            if (diff > Math.PI) diff = 2 * Math.PI - diff;
+
+            if (diff < SNAP_ANGLE && diff < minDiff) {
+                minDiff = diff;
+                bestAngle = target;
+            }
+        }
+
+        // Si hay snapping, recalcular el punto manteniendo la distancia
+        if (bestAngle !== a) {
+            const d = dist(prev, curr);
+            snapped.push({
+                x: prev.x + d * Math.cos(bestAngle),
+                y: prev.y + d * Math.sin(bestAngle)
+            });
+        } else {
+            snapped.push(curr);
+        }
     }
 
-    return [points[0], points[end]];
+    return snapped;
 }
 
-/**
- * Distancia perpendicular de un punto a una línea
- */
-function perpendicularDistance(point, lineStart, lineEnd) {
-    const area = Math.abs(
-        (lineEnd.y - lineStart.y) * point.x -
-        (lineEnd.x - lineStart.x) * point.y +
-        lineEnd.x * lineStart.y -
-        lineEnd.y * lineStart.x
+// ============================================================
+// 3. DETECCIÓN Y ENDEREZAMIENTO DE ESQUINAS
+// Convierte curvas suaves en esquinas nítidas
+// ============================================================
+
+function sharpenCorners(points, threshold = CORNER_ANGLE) {
+    if (points.length < 3) return points;
+
+    const result = [points[0]];
+
+    for (let i = 1; i < points.length - 1; i++) {
+        const prev = points[i - 1];
+        const curr = points[i];
+        const next = points[i + 1];
+
+        const a1 = angle(prev, curr);
+        const a2 = angle(curr, next);
+
+        let diff = Math.abs(a2 - a1);
+        if (diff > Math.PI) diff = 2 * Math.PI - diff;
+
+        // Si el cambio de dirección es brusco, es una esquina
+        if (diff > threshold) {
+            // Mantener el punto como esquina nítida
+            result.push(curr);
+        } else {
+            // Suavizar: usar el punto medio en lugar del punto actual
+            // (reduce el "ruido" en curvas suaves)
+            const smoothed = mid(prev, next);
+            result[result.length - 1] = smoothed;
+        }
+    }
+
+    result.push(points[points.length - 1]);
+    return result;
+}
+
+// ============================================================
+// 4. CIERRE AUTOMÁTICO
+// Une inicio y fin si están suficientemente cerca
+// ============================================================
+
+function autoClose(points, threshold = CLOSE_THRESHOLD) {
+    if (points.length < MIN_POINTS_FOR_SHAPE) return points;
+
+    const perimeter = pathLength(points);
+    const startEndDist = dist(points[0], points[points.length - 1]);
+
+    if (startEndDist < perimeter * threshold) {
+        // Cerrar la figura: reemplazar último punto por el primero
+        const closed = [...points];
+        closed[closed.length - 1] = { ...points[0] };
+        return closed;
+    }
+
+    return points;
+}
+
+// ============================================================
+// 5. PERFECT FREEHAND SUAVIZADO
+// ============================================================
+
+export function smoothStroke(points, options = {}) {
+    if (!points || points.length < 2) return points;
+
+    const stroke = getStroke(
+        points.map(p => [p.x, p.y]),
+        {
+            size: options.size || 4,
+            thinning: options.thinning || 0.5,
+            smoothing: options.smoothing || 0.5,
+            streamline: options.streamline || 0.5,
+            easing: t => t,
+            start: { cap: true, taper: 0, easing: t => t },
+            end: { cap: true, taper: 0, easing: t => t },
+            simulatePressure: true,
+        }
     );
-    const bottom = distance(lineStart, lineEnd);
-    return area / bottom;
+
+    return stroke.map(p => ({ x: p[0], y: p[1] }));
 }
 
+// ============================================================
+// PIPELINE PRINCIPAL: MEJORAR TRAZO SIN RECONOCER FIGURA
+// ============================================================
+
 /**
- * Función principal de reconocimiento
+ * Mejora un trazo dibujado a mano sin intentar reconocer qué figura es.
+ * Aplica: simplificación → snapping de ángulos → enderezamiento de esquinas → cierre automático → suavizado
  */
-export function recognizeShape(stroke) {
+export function improveStroke(stroke, options = {}) {
     const { points } = stroke;
+    if (!points || points.length < 2) return stroke;
+
+    // 1. Simplificar (eliminar puntos redundantes)
+    const epsilon = options.epsilon || 5;
+    let improved = rdpSimplify(points, epsilon);
+
+    // 2. Snap a ángulos (enderezar líneas casi rectas)
+    if (options.snapAngles !== false) {
+        improved = snapAngles(improved);
+    }
+
+    // 3. Enderezar esquinas (convertir curvas suaves en esquinas nítidas)
+    if (options.sharpenCorners !== false) {
+        improved = sharpenCorners(improved);
+    }
+
+    // 4. Cerrar figura si aplica
+    if (options.autoClose !== false) {
+        improved = autoClose(improved);
+    }
+
+    // 5. Suavizado final con perfect-freehand
+    if (options.smooth !== false) {
+        improved = smoothStroke(improved, {
+            size: stroke.width * 2 || 8,
+            ...options
+        });
+    }
+
+    return {
+        ...stroke,
+        points: improved,
+        isImproved: true
+    };
+}
+
+// ============================================================
+// RECONOCIMIENTO "SUAVE" (opcional, para UI)
+// Solo indica si parece abierto o cerrado, no la figura específica
+// ============================================================
+
+export function getStrokeCharacteristics(points) {
     if (!points || points.length < 2) return null;
 
-    // 1. Intentar detectar línea
-    if (isLine(points)) {
-        return {
-            type: 'line',
-            start: points[0],
-            end: points[points.length - 1],
-            originalStroke: stroke,
-        };
+    const len = pathLength(points);
+    const startEndDist = dist(points[0], points[points.length - 1]);
+    const isClosed = startEndDist < len * CLOSE_THRESHOLD;
+
+    // Calcular "rectilineidad" (qué tan recto es el trazo)
+    const directDist = dist(points[0], points[points.length - 1]);
+    const straightness = len > 0 ? directDist / len : 0;
+
+    // Calcular área aproximada (shoelace formula)
+    let area = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+        area += points[i].x * points[i + 1].y - points[i + 1].x * points[i].y;
     }
+    area = Math.abs(area) / 2;
 
-    // 2. Intentar detectar círculo
-    if (isCircle(points)) {
-        const centerX = points.reduce((s, p) => s + p.x, 0) / points.length;
-        const centerY = points.reduce((s, p) => s + p.y, 0) / points.length;
-        const radii = points.map(p => distance(p, { x: centerX, y: centerY }));
-        const radius = radii.reduce((s, r) => s + r, 0) / radii.length;
-
-        return {
-            type: 'circle',
-            center: { x: centerX, y: centerY },
-            radius,
-            originalStroke: stroke,
-        };
-    }
-
-    // 3. Intentar detectar polígono
-    const polygon = detectPolygon(points);
-    if (polygon) {
-        return {
-            ...polygon,
-            originalStroke: stroke,
-        };
-    }
-
-    // No se reconoció ninguna figura
-    return null;
+    return {
+        isClosed,
+        straightness: Math.round(straightness * 100) / 100, // 1.0 = línea perfecta
+        approximateArea: Math.round(area),
+        pointCount: points.length,
+        pathLength: Math.round(len)
+    };
 }
 
-/**
- * Genera los puntos perfectos de una figura reconocida
- */
+// ============================================================
+// API COMPATIBLE CON TU CÓDIGO ANTERIOR
+// ============================================================
+
+export function applySmoothing(stroke, options = {}) {
+    return improveStroke(stroke, { ...options, snapAngles: false, sharpenCorners: false, autoClose: false });
+}
+
+export function isClosedStroke(points, threshold = CLOSE_THRESHOLD) {
+    if (points.length < 10) return false;
+    const len = pathLength(points);
+    return dist(points[0], points[points.length - 1]) < len * threshold;
+}
+
+// ============================================================
+// PERFECT SHAPE (versión simplificada sin reconocimiento)
+// ============================================================
+
 export function perfectShape(recognized) {
-    const { type } = recognized;
-
-    switch (type) {
-        case 'line': {
-            const { start, end } = recognized;
-            return {
-                type: 'line',
-                points: [start, end],
-                color: recognized.originalStroke.color,
-                width: recognized.originalStroke.width,
-            };
-        }
-
-        case 'circle': {
-            const { center, radius } = recognized;
-            // Generar puntos del círculo
-            const numPoints = 64;
-            const points = [];
-            for (let i = 0; i <= numPoints; i++) {
-                const angle = (i / numPoints) * Math.PI * 2;
-                points.push({
-                    x: center.x + radius * Math.cos(angle),
-                    y: center.y + radius * Math.sin(angle),
-                });
-            }
-            return {
-                type: 'circle',
-                points,
-                center,
-                radius,
-                color: recognized.originalStroke.color,
-                width: recognized.originalStroke.width,
-            };
-        }
-
-        case 'triangle': {
-            const pts = recognized.points;
-            // Encontrar el mejor triángulo equilátero o isósceles
-            const center = {
-                x: pts.reduce((s, p) => s + p.x, 0) / pts.length,
-                y: pts.reduce((s, p) => s + p.y, 0) / pts.length,
-            };
-
-            // Calcular radio promedio
-            const radii = pts.map(p => distance(p, center));
-            const avgRadius = radii.reduce((s, r) => s + r, 0) / radii.length;
-
-            // Generar triángulo equilátero
-            const points = [];
-            for (let i = 0; i < 3; i++) {
-                const angle = (i / 3) * Math.PI * 2 - Math.PI / 2;
-                points.push({
-                    x: center.x + avgRadius * Math.cos(angle),
-                    y: center.y + avgRadius * Math.sin(angle),
-                });
-            }
-            // Cerrar el triángulo
-            points.push({ ...points[0] });
-
-            return {
-                type: 'triangle',
-                points,
-                color: recognized.originalStroke.color,
-                width: recognized.originalStroke.width,
-            };
-        }
-
-        case 'rectangle': {
-            const pts = recognized.points;
-            // Calcular bounding box o usar los vértices detectados
-            const xs = pts.map(p => p.x);
-            const ys = pts.map(p => p.y);
-            const minX = Math.min(...xs);
-            const maxX = Math.max(...xs);
-            const minY = Math.min(...ys);
-            const maxY = Math.max(...ys);
-
-            const points = [
-                { x: minX, y: minY },
-                { x: maxX, y: minY },
-                { x: maxX, y: maxY },
-                { x: minX, y: maxY },
-                { x: minX, y: minY }, // Cerrar
-            ];
-
-            return {
-                type: 'rectangle',
-                points,
-                color: recognized.originalStroke.color,
-                width: recognized.originalStroke.width,
-            };
-        }
-
-        default:
-            return null;
-    }
+    // Si no reconocemos figuras, simplemente devolvemos el trazo mejorado
+    return recognized?.originalStroke || recognized;
 }

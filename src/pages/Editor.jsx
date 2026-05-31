@@ -18,7 +18,8 @@ import {
     Image as ImageIcon,
     Music, Mic, Upload, StopCircle, Trash2,
     PenTool,
-    Share2
+    Share2,
+    Eye
 } from 'lucide-react';
 
 import Highlight from '@tiptap/extension-highlight';
@@ -44,6 +45,10 @@ import { FileSpreadsheet } from 'lucide-react';
 import CompartirModal from '../components/CompartirModal';
 import { Editor as TiptapEditor } from '@tiptap/core';
 
+// ========== PERMISOS ==========
+import { useDocumentoPermisos } from '../hooks/useDocumentoPermisos';
+// =============================
+
 // ========== YJS & COLLABORATION ==========
 import * as Y from 'yjs';
 import { HocuspocusProvider } from '@hocuspocus/provider';
@@ -59,6 +64,17 @@ export default function Editor() {
     const usuarioNombre = sessionStorage.getItem("usuario_nombre") || 'Anónimo';
     const { carpeta_id, documento_id } = useParams();
 
+    // ========== PERMISOS ==========
+    const {
+        permiso,
+        cargandoPermiso,
+        esPropietario,
+        esSoloLectura,
+        puedeEditar,
+        puedeCompartir
+    } = useDocumentoPermisos(usuarioId, carpeta_id, documento_id);
+    // =============================
+
     const [titulo, setTitulo] = useState("");
     const [contenidoInicial, setContenidoInicial] = useState("");
     const [cargando, setCargando] = useState(true);
@@ -69,8 +85,18 @@ export default function Editor() {
     const [showZoomMenu, setShowZoomMenu] = useState(false);
     const zoomOptions = [50, 75, 90, 100, 125, 150, 200];
 
+    // ========== YJS - CONFIGURACIÓN ESTABLE ==========
+    const ydoc = useMemo(() => new Y.Doc(), [documento_id]);
+    const providerRef = useRef(null);
+    const [docLoaded, setDocLoaded] = useState(false);
+
+    // ========== ESTILOS GLOBALES SINCRONIZADOS VIA Y.MAP ==========
+    const ystyles = useMemo(() => ydoc.getMap('editor-styles'), [ydoc]);
+
     // tipo de letra
-    const [fontFamily, setFontFamily] = useState('Inter');
+    const [fontFamily, setFontFamily] = useState(() => {
+        return ystyles.get('fontFamily') || 'Inter';
+    });
     const [showFontMenu, setShowFontMenu] = useState(false);
     const fontOptions = [
         { name: 'Inter', value: 'Inter, sans-serif', preview: 'Inter' },
@@ -95,7 +121,9 @@ export default function Editor() {
     ];
 
     // tamaño de la letra
-    const [fontSize, setFontSize] = useState(16);
+    const [fontSize, setFontSize] = useState(() => {
+        return ystyles.get('fontSize') || 16;
+    });
     const [showSizeMenu, setShowSizeMenu] = useState(false);
     const sizeOptions = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72];
 
@@ -137,11 +165,6 @@ export default function Editor() {
     // Modal de compartir
     const [showCompartirModal, setShowCompartirModal] = useState(false);
 
-    // ========== YJS - CONFIGURACIÓN ESTABLE ==========
-    const ydoc = useMemo(() => new Y.Doc(), [documento_id]);
-    const providerRef = useRef(null);
-    const [docLoaded, setDocLoaded] = useState(false);
-
     // ========== CARGAR CONTENIDO INICIAL ==========
     useEffect(() => {
         const fetchDocumento = async () => {
@@ -150,6 +173,15 @@ export default function Editor() {
                 const data = await obtenerDocumento(usuarioId, carpeta_id, documento_id);
                 setTitulo(data.titulo);
                 setContenidoInicial(data.contenido || "");
+
+                if (data.fontFamily) {
+                    ystyles.set('fontFamily', data.fontFamily);
+                    setFontFamily(data.fontFamily);
+                }
+                if (data.fontSize) {
+                    ystyles.set('fontSize', data.fontSize);
+                    setFontSize(data.fontSize);
+                }
             } catch (error) {
                 console.error(error);
             } finally {
@@ -157,7 +189,7 @@ export default function Editor() {
             }
         };
         fetchDocumento();
-    }, [carpeta_id, documento_id, usuarioId]);
+    }, [carpeta_id, documento_id, usuarioId, ystyles]);
 
     // ========== INICIALIZAR Y.DOC CON CONTENIDO ==========
     useEffect(() => {
@@ -237,8 +269,38 @@ export default function Editor() {
         };
     }, [documento_id, docLoaded, usuarioNombre, ydoc]);
 
-    // ========== handlePaste DEFINIDO ANTES DE useEditor ==========
+    // ========== SINCRONIZAR ESTILOS DESDE Y.MAP ==========
+    useEffect(() => {
+        const handleStylesChange = () => {
+            const newFont = ystyles.get('fontFamily');
+            const newSize = ystyles.get('fontSize');
+
+            if (newFont && newFont !== fontFamily) {
+                setFontFamily(newFont);
+            }
+            if (newSize && newSize !== fontSize) {
+                setFontSize(newSize);
+            }
+        };
+
+        ystyles.observe(handleStylesChange);
+        return () => ystyles.unobserve(handleStylesChange);
+    }, [ystyles, fontFamily, fontSize]);
+
+    // ========== APLICAR ESTILOS AL DOM ==========
+    useEffect(() => {
+        const el = document.querySelector('.editor-content');
+        if (!el) return;
+
+        const font = fontOptions.find(f => f.name === fontFamily);
+        el.style.fontFamily = font?.value || fontFamily;
+        el.style.fontSize = `${fontSize}px`;
+    }, [fontFamily, fontSize]);
+
+    // ========== handlePaste ==========
     const handlePaste = useCallback(async (view, event) => {
+        if (esSoloLectura) return true;
+
         const items = event.clipboardData?.items;
         if (!items) return false;
 
@@ -252,9 +314,9 @@ export default function Editor() {
             }
         }
         return false;
-    }, []);
+    }, [esSoloLectura]);
 
-    // ========== CREAR EDITOR - SOLO UNA VEZ ==========
+    // ========== CREAR EDITOR ==========
     const editor = useEditor({
         extensions: [
             StarterKit.configure({ history: false }),
@@ -272,15 +334,16 @@ export default function Editor() {
             Collaboration.configure({ document: ydoc }),
             UnderlineExtension,
         ],
+        editable: !esSoloLectura,
         editorProps: {
             handlePaste,
             attributes: {
-                class: 'prose prose-sm sm:prose lg:prose-lg xl:prose-2xl mx-auto focus:outline-none',
+                class: `prose prose-sm sm:prose lg:prose-lg xl:prose-2xl mx-auto focus:outline-none ${esSoloLectura ? 'read-only' : ''}`,
             },
         },
-    }, [ydoc]);
+    }, [ydoc, esSoloLectura]);
 
-    // ========== CONFIGURAR COLLABORATION CURSOR ==========
+    // ========== COLLABORATION CURSOR ==========
     useEffect(() => {
         if (!editor || !providerRef.current) return;
 
@@ -314,7 +377,6 @@ export default function Editor() {
         const handleSync = () => {
             if (yxml.length === 0 && contenidoInicial?.trim()) {
                 editor.commands.setContent(contenidoInicial, false);
-                console.log('Contenido inicial cargado (primer usuario)');
             }
         };
 
@@ -329,13 +391,19 @@ export default function Editor() {
 
     // ========== GUARDADO AUTOMÁTICO ==========
     useEffect(() => {
-        if (!editor || !documento_id) return;
+        if (!editor || !documento_id || esSoloLectura) return;
 
         const interval = setInterval(async () => {
             try {
                 setGuardando(true);
                 const html = editor.getHTML();
-                await guardarDocumento(usuarioId, carpeta_id, documento_id, html);
+
+                const styles = {
+                    fontFamily: ystyles.get('fontFamily') || fontFamily,
+                    fontSize: ystyles.get('fontSize') || fontSize,
+                };
+
+                await guardarDocumento(usuarioId, carpeta_id, documento_id, html, styles);
             } catch (error) {
                 console.error("Error guardando:", error);
             } finally {
@@ -344,10 +412,17 @@ export default function Editor() {
         }, 5000);
 
         const handleBeforeUnload = () => {
+            if (esSoloLectura) return;
+
             const html = editor.getHTML();
+            const styles = {
+                fontFamily: ystyles.get('fontFamily') || fontFamily,
+                fontSize: ystyles.get('fontSize') || fontSize,
+            };
+
             if (navigator.sendBeacon) {
                 const blob = new Blob([JSON.stringify({
-                    usuarioId, carpeta_id, documento_id, contenido: html
+                    usuarioId, carpeta_id, documento_id, contenido: html, styles
                 })], { type: 'application/json' });
                 navigator.sendBeacon(`${API_URL}/api/documentos/guardar`, blob);
             }
@@ -358,7 +433,7 @@ export default function Editor() {
             clearInterval(interval);
             window.removeEventListener('beforeunload', handleBeforeUnload);
         };
-    }, [editor, documento_id, usuarioId, carpeta_id]);
+    }, [editor, documento_id, usuarioId, carpeta_id, ystyles, fontFamily, fontSize, esSoloLectura]);
 
     // ========== HANDLERS DE TOOLBAR ==========
     const handleZoomChange = (newZoom) => {
@@ -372,30 +447,33 @@ export default function Editor() {
     };
 
     const handleFontChange = (font) => {
+        if (esSoloLectura) return;
         setFontFamily(font.name);
         setShowFontMenu(false);
-        const el = document.querySelector('.editor-content');
-        if (el) el.style.fontFamily = font.value;
+        ystyles.set('fontFamily', font.name);
     };
 
     const handleSizeChange = (newSize) => {
+        if (esSoloLectura) return;
         setFontSize(newSize);
         setShowSizeMenu(false);
-        const el = document.querySelector('.editor-content');
-        if (el) el.style.fontSize = `${newSize}px`;
+        ystyles.set('fontSize', newSize);
     };
 
     const increaseSize = () => {
+        if (esSoloLectura) return;
         const nextSize = sizeOptions.find(s => s > fontSize) || fontSize;
         handleSizeChange(nextSize);
     };
 
     const decreaseSize = () => {
+        if (esSoloLectura) return;
         const prevSize = [...sizeOptions].reverse().find(s => s < fontSize) || fontSize;
         handleSizeChange(prevSize);
     };
 
     const applyHighlight = (color) => {
+        if (esSoloLectura) return;
         setHighlightColor(color);
         editor?.chain().focus().toggleHighlight({ color }).run();
         setShowColorMenu(false);
@@ -417,6 +495,7 @@ export default function Editor() {
     };
 
     const handleInsertMermaid = (code) => {
+        if (esSoloLectura) return;
         editor?.chain().focus().setMermaid(code).run();
     };
 
@@ -432,6 +511,7 @@ export default function Editor() {
 
     // ========== HANDLERS DE IMAGEN ==========
     const handleImageUpload = async (file) => {
+        if (esSoloLectura) return;
         try {
             const formData = new FormData();
             formData.append('imagen', file);
@@ -453,6 +533,7 @@ export default function Editor() {
     };
 
     const handleFileSelect = async (event) => {
+        if (esSoloLectura) return;
         const file = event.target.files[0];
         if (file?.type.startsWith('image/')) await handleImageUpload(file);
         event.target.value = '';
@@ -460,6 +541,7 @@ export default function Editor() {
 
     // ========== HANDLERS DE AUDIO ==========
     const handleAudioUpload = async (file) => {
+        if (esSoloLectura) return;
         try {
             const formData = new FormData();
             formData.append('audio', file);
@@ -479,12 +561,14 @@ export default function Editor() {
     };
 
     const handleAudioFileSelect = async (event) => {
+        if (esSoloLectura) return;
         const file = event.target.files[0];
         if (file?.type.startsWith('audio/')) await handleAudioUpload(file);
         event.target.value = '';
     };
 
     const startRecording = async () => {
+        if (esSoloLectura) return;
         try {
             await navigator.mediaDevices.getUserMedia({ audio: true });
             const devices = await navigator.mediaDevices.enumerateDevices();
@@ -574,7 +658,7 @@ export default function Editor() {
     };
 
     const uploadRecordedAudio = async () => {
-        if (!audioBlob) return;
+        if (esSoloLectura || !audioBlob) return;
         try {
             const file = new File([audioBlob], `grabacion-${Date.now()}.webm`, { type: 'audio/webm' });
             const formData = new FormData();
@@ -615,7 +699,7 @@ export default function Editor() {
         return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
     };
 
-    if (cargando) return <p>Cargando documento...</p>;
+    if (cargando || cargandoPermiso) return <p>Cargando documento...</p>;
     if (!editor) return <p>Inicializando editor...</p>;
 
     return (
@@ -626,34 +710,58 @@ export default function Editor() {
                         type="text"
                         value={titulo}
                         onChange={async (e) => {
+                            if (!puedeEditar) return;
                             setTitulo(e.target.value);
                             await renombrarDocumento(usuarioId, carpeta_id, documento_id, e.target.value);
                         }}
                         className="titulo-input"
                         placeholder="Sin título"
+                        readOnly={!puedeEditar}
+                        style={{
+                            cursor: puedeEditar ? 'text' : 'default',
+                            backgroundColor: puedeEditar ? 'transparent' : '#f3f4f6'
+                        }}
                     />
                     <div className="estado-guardado">
                         <span className={`estado-dot ${guardando ? 'guardando' : 'guardado'}`}></span>
                         <span className="estado-texto">
-                            {guardando ? "Sincronizando..." : "Guardado"}
+                            {esSoloLectura
+                                ? "🔒 Solo lectura"
+                                : guardando
+                                    ? "Sincronizando..."
+                                    : "Guardado"
+                            }
                         </span>
                     </div>
                 </div>
+
+                {/* Indicador de permiso para documentos compartidos */}
+                {!esPropietario && permiso && (
+                    <div className={`permiso-badge permiso-${permiso.toLowerCase()}`}>
+                        <Eye size={14} />
+                        <span>Permiso: <strong>{permiso}</strong></span>
+                    </div>
+                )}
             </header>
 
             <div className="toolbar-wrapper">
                 <div className="toolbar">
-                    <div className="toolbar-grupo">
-                        <button onClick={() => editor.chain().focus().undo().run()} className="toolbar-btn" disabled={!editor?.can().undo()} title="Deshacer">
-                            <Undo size={18} />
-                        </button>
-                        <button onClick={() => editor.chain().focus().redo().run()} className="toolbar-btn" disabled={!editor?.can().redo()} title="Rehacer">
-                            <Redo size={18} />
-                        </button>
-                    </div>
+                    {/* Undo/Redo — Solo edición+ */}
+                    {puedeEditar && (
+                        <>
+                            <div className="toolbar-grupo">
+                                <button onClick={() => editor.chain().focus().undo().run()} className="toolbar-btn" disabled={!editor?.can().undo()} title="Deshacer">
+                                    <Undo size={18} />
+                                </button>
+                                <button onClick={() => editor.chain().focus().redo().run()} className="toolbar-btn" disabled={!editor?.can().redo()} title="Rehacer">
+                                    <Redo size={18} />
+                                </button>
+                            </div>
+                            <div className="toolbar-divider"></div>
+                        </>
+                    )}
 
-                    <div className="toolbar-divider"></div>
-
+                    {/* Zoom — Todos */}
                     <div className="toolbar-grupo zoom-grupo">
                         <button onClick={() => handleZoomChange(Math.max(50, zoom - 10))} className="toolbar-btn zoom-btn" title="Alejar">
                             <ZoomOut size={18} />
@@ -680,140 +788,173 @@ export default function Editor() {
 
                     <div className="toolbar-divider"></div>
 
-                    <div className="toolbar-grupo font-grupo">
-                        <div className="font-selector">
-                            <button className="font-display" onClick={() => setShowFontMenu(!showFontMenu)}>
-                                <Type size={16} className="font-icon" />
-                                <span className="font-name">{fontFamily}</span>
-                                <ChevronDown size={14} className={`font-chevron ${showFontMenu ? 'open' : ''}`} />
-                            </button>
-                            {showFontMenu && (
-                                <div className="font-menu">
-                                    {fontOptions.map((font) => (
-                                        <button key={font.name} className={`font-option ${fontFamily === font.name ? 'active' : ''}`} onClick={() => handleFontChange(font)} style={{ fontFamily: font.value }}>
-                                            <span className="font-preview">{font.preview}</span>
-                                            <span className="font-label">{font.name}</span>
-                                            {fontFamily === font.name && <Check size={14} className="font-check" />}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="toolbar-divider"></div>
-
-                    <div className="toolbar-grupo size-grupo">
-                        <button onClick={decreaseSize} className="toolbar-btn size-btn" title="Reducir tamaño">
-                            <Minus size={16} />
-                        </button>
-                        <div className="size-selector">
-                            <button className="size-display" onClick={() => setShowSizeMenu(!showSizeMenu)}>
-                                <span className="size-value">{fontSize}</span>
-                                <span className="size-unit">px</span>
-                                <ChevronDown size={12} className={`size-chevron ${showSizeMenu ? 'open' : ''}`} />
-                            </button>
-                            {showSizeMenu && (
-                                <div className="size-menu">
-                                    {sizeOptions.map((size) => (
-                                        <button key={size} className={`size-option ${fontSize === size ? 'active' : ''}`} onClick={() => handleSizeChange(size)}>
-                                            <span className="size-number">{size}</span>
-                                            <span className="size-preview" style={{ fontSize: `${Math.min(size * 0.4 + 8, 16)}px` }}>Aa</span>
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                        <button onClick={increaseSize} className="toolbar-btn size-btn" title="Aumentar tamaño">
-                            <Plus size={16} />
-                        </button>
-                    </div>
-
-                    <div className="toolbar-divider"></div>
-
-                    <div className="toolbar-grupo">
-                        <button onClick={() => editor.chain().focus().toggleBold().run()} className={`toolbar-btn ${editor?.isActive('bold') ? 'active' : ''}`} title="Negrita">
-                            <Bold size={18} />
-                        </button>
-                        <button onClick={() => editor.chain().focus().toggleItalic().run()} className={`toolbar-btn ${editor?.isActive('italic') ? 'active' : ''}`} title="Cursiva">
-                            <Italic size={18} />
-                        </button>
-                        <button onClick={() => editor.chain().focus().toggleUnderline().run()} className={`toolbar-btn ${editor?.isActive('underline') ? 'active' : ''}`} title="Subrayado">
-                            <Underline size={18} />
-                        </button>
-                    </div>
-
-                    <div className="toolbar-divider"></div>
-
-                    <div className="toolbar-grupo highlight-grupo">
-                        <button onClick={() => editor.chain().focus().toggleHighlight({ color: highlightColor }).run()} className={`toolbar-btn ${editor?.isActive('highlight') ? 'active' : ''}`} title="Resaltar">
-                            <Highlighter size={18} color={highlightColor} />
-                        </button>
-                        <button className="toolbar-btn color-dropdown-btn" onClick={() => setShowColorMenu(!showColorMenu)} title="Elegir color">
-                            <ChevronDown size={14} />
-                        </button>
-                        {showColorMenu && (
-                            <div className="color-menu">
-                                {colorOptions.map((color) => (
-                                    <button key={color.value} className={`color-option ${highlightColor === color.value ? 'active' : ''}`} onClick={() => applyHighlight(color.value)} title={color.name}>
-                                        <span className="color-swatch" style={{ backgroundColor: color.value }} />
+                    {/* Fuente — Solo edición+ */}
+                    {puedeEditar && (
+                        <>
+                            <div className="toolbar-grupo font-grupo">
+                                <div className="font-selector">
+                                    <button className="font-display" onClick={() => setShowFontMenu(!showFontMenu)}>
+                                        <Type size={16} className="font-icon" />
+                                        <span className="font-name">{fontFamily}</span>
+                                        <ChevronDown size={14} className={`font-chevron ${showFontMenu ? 'open' : ''}`} />
                                     </button>
-                                ))}
-                                <div className="color-divider"></div>
-                                <input type="color" value={highlightColor} onChange={(e) => applyHighlight(e.target.value)} className="color-picker-native" title="Color personalizado" />
+                                    {showFontMenu && (
+                                        <div className="font-menu">
+                                            {fontOptions.map((font) => (
+                                                <button key={font.name} className={`font-option ${fontFamily === font.name ? 'active' : ''}`} onClick={() => handleFontChange(font)} style={{ fontFamily: font.value }}>
+                                                    <span className="font-preview">{font.preview}</span>
+                                                    <span className="font-label">{font.name}</span>
+                                                    {fontFamily === font.name && <Check size={14} className="font-check" />}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
-                        )}
-                    </div>
+                            <div className="toolbar-divider"></div>
+                        </>
+                    )}
 
-                    <div className="toolbar-divider"></div>
+                    {/* Tamaño — Solo edición+ */}
+                    {puedeEditar && (
+                        <>
+                            <div className="toolbar-grupo size-grupo">
+                                <button onClick={decreaseSize} className="toolbar-btn size-btn" title="Reducir tamaño">
+                                    <Minus size={16} />
+                                </button>
+                                <div className="size-selector">
+                                    <button className="size-display" onClick={() => setShowSizeMenu(!showSizeMenu)}>
+                                        <span className="size-value">{fontSize}</span>
+                                        <span className="size-unit">px</span>
+                                        <ChevronDown size={12} className={`size-chevron ${showSizeMenu ? 'open' : ''}`} />
+                                    </button>
+                                    {showSizeMenu && (
+                                        <div className="size-menu">
+                                            {sizeOptions.map((size) => (
+                                                <button key={size} className={`size-option ${fontSize === size ? 'active' : ''}`} onClick={() => handleSizeChange(size)}>
+                                                    <span className="size-number">{size}</span>
+                                                    <span className="size-preview" style={{ fontSize: `${Math.min(size * 0.4 + 8, 16)}px` }}>Aa</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                                <button onClick={increaseSize} className="toolbar-btn size-btn" title="Aumentar tamaño">
+                                    <Plus size={16} />
+                                </button>
+                            </div>
+                            <div className="toolbar-divider"></div>
+                        </>
+                    )}
 
-                    <div className="toolbar-grupo">
-                        <button onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={`toolbar-btn ${editor?.isActive('heading', { level: 1 }) ? 'active' : ''}`} title="Encabezado 1">
-                            <Heading1 size={18} />
-                        </button>
-                        <button onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} className={`toolbar-btn ${editor?.isActive('heading', { level: 2 }) ? 'active' : ''}`} title="Encabezado 2">
-                            <Heading2 size={18} />
-                        </button>
-                    </div>
+                    {/* Formato texto — Solo edición+ */}
+                    {puedeEditar && (
+                        <>
+                            <div className="toolbar-grupo">
+                                <button onClick={() => editor.chain().focus().toggleBold().run()} className={`toolbar-btn ${editor?.isActive('bold') ? 'active' : ''}`} title="Negrita">
+                                    <Bold size={18} />
+                                </button>
+                                <button onClick={() => editor.chain().focus().toggleItalic().run()} className={`toolbar-btn ${editor?.isActive('italic') ? 'active' : ''}`} title="Cursiva">
+                                    <Italic size={18} />
+                                </button>
+                                <button onClick={() => editor.chain().focus().toggleUnderline().run()} className={`toolbar-btn ${editor?.isActive('underline') ? 'active' : ''}`} title="Subrayado">
+                                    <Underline size={18} />
+                                </button>
+                            </div>
+                            <div className="toolbar-divider"></div>
+                        </>
+                    )}
 
-                    <div className="toolbar-divider"></div>
+                    {/* Resaltado — Solo edición+ */}
+                    {puedeEditar && (
+                        <>
+                            <div className="toolbar-grupo highlight-grupo">
+                                <button onClick={() => editor.chain().focus().toggleHighlight({ color: highlightColor }).run()} className={`toolbar-btn ${editor?.isActive('highlight') ? 'active' : ''}`} title="Resaltar">
+                                    <Highlighter size={18} color={highlightColor} />
+                                </button>
+                                <button className="toolbar-btn color-dropdown-btn" onClick={() => setShowColorMenu(!showColorMenu)} title="Elegir color">
+                                    <ChevronDown size={14} />
+                                </button>
+                                {showColorMenu && (
+                                    <div className="color-menu">
+                                        {colorOptions.map((color) => (
+                                            <button key={color.value} className={`color-option ${highlightColor === color.value ? 'active' : ''}`} onClick={() => applyHighlight(color.value)} title={color.name}>
+                                                <span className="color-swatch" style={{ backgroundColor: color.value }} />
+                                            </button>
+                                        ))}
+                                        <div className="color-divider"></div>
+                                        <input type="color" value={highlightColor} onChange={(e) => applyHighlight(e.target.value)} className="color-picker-native" title="Color personalizado" />
+                                    </div>
+                                )}
+                            </div>
+                            <div className="toolbar-divider"></div>
+                        </>
+                    )}
 
-                    <div className="toolbar-grupo">
-                        <button onClick={() => editor.chain().focus().toggleBulletList().run()} className={`toolbar-btn ${editor?.isActive('bulletList') ? 'active' : ''}`} title="Lista con viñetas">
-                            <List size={18} />
-                        </button>
-                        <button onClick={() => editor.chain().focus().toggleOrderedList().run()} className={`toolbar-btn ${editor?.isActive('orderedList') ? 'active' : ''}`} title="Lista numerada">
-                            <ListOrdered size={18} />
-                        </button>
-                    </div>
+                    {/* Encabezados — Solo edición+ */}
+                    {puedeEditar && (
+                        <>
+                            <div className="toolbar-grupo">
+                                <button onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} className={`toolbar-btn ${editor?.isActive('heading', { level: 1 }) ? 'active' : ''}`} title="Encabezado 1">
+                                    <Heading1 size={18} />
+                                </button>
+                                <button onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} className={`toolbar-btn ${editor?.isActive('heading', { level: 2 }) ? 'active' : ''}`} title="Encabezado 2">
+                                    <Heading2 size={18} />
+                                </button>
+                            </div>
+                            <div className="toolbar-divider"></div>
+                        </>
+                    )}
 
-                    <div className="toolbar-divider"></div>
+                    {/* Listas — Solo edición+ */}
+                    {puedeEditar && (
+                        <>
+                            <div className="toolbar-grupo">
+                                <button onClick={() => editor.chain().focus().toggleBulletList().run()} className={`toolbar-btn ${editor?.isActive('bulletList') ? 'active' : ''}`} title="Lista con viñetas">
+                                    <List size={18} />
+                                </button>
+                                <button onClick={() => editor.chain().focus().toggleOrderedList().run()} className={`toolbar-btn ${editor?.isActive('orderedList') ? 'active' : ''}`} title="Lista numerada">
+                                    <ListOrdered size={18} />
+                                </button>
+                            </div>
+                            <div className="toolbar-divider"></div>
+                        </>
+                    )}
 
-                    <div className="toolbar-grupo align-grupo">
-                        <button onClick={() => editor.chain().focus().setTextAlign('left').run()} className={`toolbar-btn ${editor?.isActive({ textAlign: 'left' }) ? 'active' : ''}`} title="Alinear izquierda">
-                            <AlignLeft size={18} />
-                        </button>
-                        <button onClick={() => editor.chain().focus().setTextAlign('center').run()} className={`toolbar-btn ${editor?.isActive({ textAlign: 'center' }) ? 'active' : ''}`} title="Centrar">
-                            <AlignCenter size={18} />
-                        </button>
-                        <button onClick={() => editor.chain().focus().setTextAlign('right').run()} className={`toolbar-btn ${editor?.isActive({ textAlign: 'right' }) ? 'active' : ''}`} title="Alinear derecha">
-                            <AlignRight size={18} />
-                        </button>
-                        <button onClick={() => editor.chain().focus().setTextAlign('justify').run()} className={`toolbar-btn ${editor?.isActive({ textAlign: 'justify' }) ? 'active' : ''}`} title="Justificar">
-                            <AlignJustify size={18} />
-                        </button>
-                    </div>
+                    {/* Alineación — Solo edición+ */}
+                    {puedeEditar && (
+                        <>
+                            <div className="toolbar-grupo align-grupo">
+                                <button onClick={() => editor.chain().focus().setTextAlign('left').run()} className={`toolbar-btn ${editor?.isActive({ textAlign: 'left' }) ? 'active' : ''}`} title="Alinear izquierda">
+                                    <AlignLeft size={18} />
+                                </button>
+                                <button onClick={() => editor.chain().focus().setTextAlign('center').run()} className={`toolbar-btn ${editor?.isActive({ textAlign: 'center' }) ? 'active' : ''}`} title="Centrar">
+                                    <AlignCenter size={18} />
+                                </button>
+                                <button onClick={() => editor.chain().focus().setTextAlign('right').run()} className={`toolbar-btn ${editor?.isActive({ textAlign: 'right' }) ? 'active' : ''}`} title="Alinear derecha">
+                                    <AlignRight size={18} />
+                                </button>
+                                <button onClick={() => editor.chain().focus().setTextAlign('justify').run()} className={`toolbar-btn ${editor?.isActive({ textAlign: 'justify' }) ? 'active' : ''}`} title="Justificar">
+                                    <AlignJustify size={18} />
+                                </button>
+                            </div>
+                            <div className="toolbar-divider"></div>
+                        </>
+                    )}
 
-                    <div className="toolbar-divider"></div>
+                    {/* Compartir — Solo ADMIN/PROPIETARIO */}
+                    {puedeCompartir && (
+                        <>
+                            <div className="toolbar-grupo">
+                                <button onClick={() => setShowCompartirModal(true)} className="toolbar-btn" title="Compartir">
+                                    <Share2 size={18} />
+                                </button>
+                            </div>
+                            <div className="toolbar-divider"></div>
+                        </>
+                    )}
 
-                    <div className="toolbar-grupo">
-                        <button onClick={() => setShowCompartirModal(true)} className="toolbar-btn" title="Compartir">
-                            <Share2 size={18} />
-                        </button>
-                    </div>
-
-                    <div className="toolbar-divider"></div>
-
+                    {/* Exportar PDF — Todos */}
                     <div className="toolbar-grupo">
                         <button onClick={handleExportPDF} className="toolbar-btn" title="Exportar PDF">
                             <FileDown size={18} />
@@ -822,38 +963,41 @@ export default function Editor() {
 
                     <div className="toolbar-divider"></div>
 
-                    <div className="toolbar-grupo" ref={menuDesplegableRef}>
-                        <button onClick={() => setOpenMenuDesplegable(!openMenuDesplegable)} className="toolbar-btn plus-btn" title="Añadir">
-                            <Plus size={18} />
-                        </button>
-                        {openMenuDesplegable && (
-                            <div className="dropdown-menu">
-                                <button onClick={() => { setShowMermaidModal(true); setOpenMenuDesplegable(false); }} className="dropdown-item">
-                                    <Shapes size={16} /><span>Diagrama Mermaid</span>
-                                </button>
-                                <button onClick={() => { editor.chain().focus().setCodeExecutor({ languageId: 71, code: '' }).run(); setOpenMenuDesplegable(false); }} className="dropdown-item">
-                                    <Code2 size={16} /><span>Código Ejecutable</span>
-                                </button>
-                                <button onClick={() => fileInputRef.current?.click()} className="dropdown-item" title="Insertar imagen">
-                                    <ImageIcon size={18} /><span>Subir Imagen</span>
-                                </button>
-                                <input type="file" ref={fileInputRef} onChange={handleFileSelect} accept="image/*" style={{ display: 'none' }} />
-                                <button onClick={() => audioInputRef.current?.click()} className="dropdown-item">
-                                    <Upload size={16} /><span>Subir Audio</span>
-                                </button>
-                                <input type="file" ref={audioInputRef} onChange={handleAudioFileSelect} accept="audio/*" style={{ display: 'none' }} />
-                                <button onClick={() => setShowAudioModal(true)} className="dropdown-item">
-                                    <Mic size={16} /><span>Grabar Audio</span>
-                                </button>
-                                <button onClick={() => { editor.chain().focus().setDrawing().run(); setOpenMenuDesplegable(false); }} className="dropdown-item">
-                                    <PenTool size={16} /><span>Dibujar</span>
-                                </button>
-                                <button onClick={() => { editor.chain().focus().setSpreadsheet().run(); setOpenMenuDesplegable(false); }} className="dropdown-item">
-                                    <FileSpreadsheet size={16} /><span>Hoja de Cálculo</span>
-                                </button>
-                            </div>
-                        )}
-                    </div>
+                    {/* Menú + (insertar elementos) — Solo edición+ */}
+                    {puedeEditar && (
+                        <div className="toolbar-grupo" ref={menuDesplegableRef}>
+                            <button onClick={() => setOpenMenuDesplegable(!openMenuDesplegable)} className="toolbar-btn plus-btn" title="Añadir">
+                                <Plus size={18} />
+                            </button>
+                            {openMenuDesplegable && (
+                                <div className="dropdown-menu">
+                                    <button onClick={() => { setShowMermaidModal(true); setOpenMenuDesplegable(false); }} className="dropdown-item">
+                                        <Shapes size={16} /><span>Diagrama Mermaid</span>
+                                    </button>
+                                    <button onClick={() => { editor.chain().focus().setCodeExecutor({ languageId: 71, code: '' }).run(); setOpenMenuDesplegable(false); }} className="dropdown-item">
+                                        <Code2 size={16} /><span>Código Ejecutable</span>
+                                    </button>
+                                    <button onClick={() => fileInputRef.current?.click()} className="dropdown-item" title="Insertar imagen">
+                                        <ImageIcon size={18} /><span>Subir Imagen</span>
+                                    </button>
+                                    <input type="file" ref={fileInputRef} onChange={handleFileSelect} accept="image/*" style={{ display: 'none' }} />
+                                    <button onClick={() => audioInputRef.current?.click()} className="dropdown-item">
+                                        <Upload size={16} /><span>Subir Audio</span>
+                                    </button>
+                                    <input type="file" ref={audioInputRef} onChange={handleAudioFileSelect} accept="audio/*" style={{ display: 'none' }} />
+                                    <button onClick={() => setShowAudioModal(true)} className="dropdown-item">
+                                        <Mic size={16} /><span>Grabar Audio</span>
+                                    </button>
+                                    <button onClick={() => { editor.chain().focus().setDrawing().run(); setOpenMenuDesplegable(false); }} className="dropdown-item">
+                                        <PenTool size={16} /><span>Dibujar</span>
+                                    </button>
+                                    <button onClick={() => { editor.chain().focus().setSpreadsheet().run(); setOpenMenuDesplegable(false); }} className="dropdown-item">
+                                        <FileSpreadsheet size={16} /><span>Hoja de Cálculo</span>
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -861,13 +1005,16 @@ export default function Editor() {
                 <EditorContent editor={editor} className="editor-content" />
             </div>
 
-            <MermaidInsertModal
-                isOpen={showMermaidModal}
-                onClose={() => setShowMermaidModal(false)}
-                onInsert={handleInsertMermaid}
-            />
+            {/* Modales — Solo renderizar si tiene permiso */}
+            {puedeEditar && (
+                <MermaidInsertModal
+                    isOpen={showMermaidModal}
+                    onClose={() => setShowMermaidModal(false)}
+                    onInsert={handleInsertMermaid}
+                />
+            )}
 
-            {showAudioModal && (
+            {puedeEditar && showAudioModal && (
                 <div className="modal-overlay" onClick={cancelRecording}>
                     <div className="audio-modal" onClick={e => e.stopPropagation()}>
                         <div className="audio-modal-header">
@@ -916,13 +1063,17 @@ export default function Editor() {
                 </div>
             )}
 
-            <CompartirModal
-                isOpen={showCompartirModal}
-                onClose={() => setShowCompartirModal(false)}
-                documentoId={documento_id}
-                tituloDocumento={titulo}
-                usuarioActualId={usuarioId}
-            />
+            {puedeCompartir && (
+                <CompartirModal
+                    isOpen={showCompartirModal}
+                    onClose={() => setShowCompartirModal(false)}
+                    recursoId={documento_id}
+                    tipoRecurso="DOCUMENTO"
+                    tituloRecurso={titulo || "Documento sin título"}
+                    usuarioActualId={usuarioId}
+                    puedeAdministrar={true}
+                />
+            )}
         </div>
     );
 }
