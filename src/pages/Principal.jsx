@@ -656,7 +656,7 @@ export default function Principal() {
                         )}
 
                         {/* Eliminar: solo PROPIETARIO o ADMINISTRACION */}
-                        {puedeEliminar() && (
+                        {puedeEliminar() && (!menuContextual.item.compartido || menuContextual.item.nivelPermiso === 'ADMINISTRACION') && (
                             <div
                                 className="menu-item"
                                 onClick={() => {

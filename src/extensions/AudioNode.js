@@ -80,7 +80,6 @@ export const AudioNode = Node.create({
                     editor.chain().focus().setNodeSelection(pos).run();
                 }
             });
-
             return {
                 dom,
                 update: (updatedNode) => {

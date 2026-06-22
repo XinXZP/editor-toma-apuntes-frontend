@@ -1859,9 +1859,6 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode, editor }) =>
                         <button className="ss-btn icon" onClick={() => applyAlignment('right')} disabled={isReadOnly} title="Alinear derecha"><AlignRight size={14} /></button>
                     </div>
                     <div className="ss-toolbar-right">
-                        <button className="ss-btn" onClick={() => setShowChartPanel(!showChartPanel)} disabled={isReadOnly} title="Gráficos">
-                            <BarChart3 size={14} /><span>Gráficos</span>
-                        </button>
                         <div className="ss-export-dropdown">
                             <button className="ss-btn primary" onClick={() => setExportMenuOpen(!exportMenuOpen)} disabled={isEmpty}><Download size={14} /><span>Descargar</span></button>
                             {exportMenuOpen && !isEmpty && (
@@ -1901,6 +1898,12 @@ const SpreadsheetComponent = ({ node, updateAttributes, deleteNode, editor }) =>
                         <button className="ss-btn icon" onClick={handleCopy} title="Copiar (Ctrl+C)"><Copy size={14} /></button>
                         <button className="ss-btn icon" onClick={handleCut} disabled={isReadOnly} title="Cortar (Ctrl+X)"><Scissors size={14} /></button>
                         <button className="ss-btn icon" onClick={handlePaste} disabled={isReadOnly || !clipboard} title="Pegar (Ctrl+V)"><ClipboardPaste size={14} /></button>
+                    </div>
+                    <div className="ss-format-group">
+                        <span className="ss-format-label">Gráficos:</span>
+                        <button className="ss-btn" onClick={() => setShowChartPanel(!showChartPanel)} disabled={isReadOnly} title="Gráficos">
+                            <BarChart3 size={14} /><span>Gráficos</span>
+                        </button>
                     </div>
                 </div>
 

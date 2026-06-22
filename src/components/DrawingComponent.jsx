@@ -5,11 +5,11 @@ import {
     Palette, Minus, X, GripVertical, Undo2, Redo2, Sigma,
     MousePointer2, PencilLine, Paintbrush
 } from 'lucide-react';
-import {
+/*import {
     improveStroke,
     applySmoothing,
     getStrokeCharacteristics
-} from '../extensions/shapeRecognizer';
+} from '../extensions/shapeRecognizer';*/
 import FormulaInput from './FormulaInput';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
@@ -73,7 +73,7 @@ export default function DrawingComponent(props) {
     const [showColorPicker, setShowColorPicker] = useState(false);
     const [showSizePicker, setShowSizePicker] = useState(false);
     const [shapeImprovementEnabled, setShapeImprovementEnabled] = useState(true);
-    const [lastStrokeCharacteristics, setLastStrokeCharacteristics] = useState(null);
+    //const [lastStrokeCharacteristics, setLastStrokeCharacteristics] = useState(null);
 
     const [showFormulaInput, setShowFormulaInput] = useState(false);
     const [formulaPlacementMode, setFormulaPlacementMode] = useState(false);
@@ -382,7 +382,7 @@ export default function DrawingComponent(props) {
 
         let finalStroke = currentStroke;
 
-        if (smoothingEnabled && tool === 'pen') {
+        /*if (smoothingEnabled && tool === 'pen') {
             const smoothed = applySmoothing(currentStroke, {
                 size: brushSize * 2.5,
                 thinning: 0.5,
@@ -403,7 +403,7 @@ export default function DrawingComponent(props) {
 
             const characteristics = getStrokeCharacteristics(finalStroke.points);
             setLastStrokeCharacteristics(characteristics);
-        }
+        }*/
 
         const currentActions = history[historyIndex] || [];
         const newActions = [...currentActions, { type: 'stroke', data: finalStroke }];
@@ -892,7 +892,7 @@ export default function DrawingComponent(props) {
                                 <Sigma size={16} />
                             </button>
 
-                            <button
+                            {/*<button
                                 className={`tool-btn ${shapeImprovementEnabled ? 'active' : ''}`}
                                 onClick={() => setShapeImprovementEnabled(!shapeImprovementEnabled)}
                                 title={shapeImprovementEnabled ? 'Mejora de figuras: ON' : 'Mejora de figuras: OFF'}
@@ -924,7 +924,7 @@ export default function DrawingComponent(props) {
                                     {lastStrokeCharacteristics.isClosed ? 'Cerrado' : 'Abierto'} ·
                                     Rectilineidad: {Math.round(lastStrokeCharacteristics.straightness * 100)}%
                                 </span>
-                            )}
+                            )*/}
                         </div>
 
                         <div className="toolbar-right">

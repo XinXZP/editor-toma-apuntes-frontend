@@ -421,7 +421,7 @@ export default function CodeExecutorComponent({ node, updateAttributes, deleteNo
                     </div>
 
                     <div className="code-executor-edit-body">
-                        <div className="form-row">
+                        {/*<div className="form-row">
                             <div className="form-group form-group-small">
                                 <label>Tiempo límite (segundos):</label>
                                 <input
@@ -446,7 +446,7 @@ export default function CodeExecutorComponent({ node, updateAttributes, deleteNo
                                     className="number-input"
                                 />
                             </div>
-                        </div>
+                        </div>*/}
 
                         <div className="form-group">
                             <label>Lenguaje:</label>

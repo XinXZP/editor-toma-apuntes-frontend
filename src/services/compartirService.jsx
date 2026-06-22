@@ -102,7 +102,7 @@ export const obtenerPropietario = async (usuarioId, recursoId, tipoRecurso) => {
         }
     );
 
-    if (!response.ok) throw new Error("Error al obtener propietario");
+           if (!response.ok) throw new Error("Error al obtener propietario");
 
     const data = await response.json();  // ← Solo UNA vez
     console.log("propietario nombre:", data.nombrePropietario);  // ← Usar el objeto ya parseado
