@@ -4,11 +4,9 @@ const API_URL = "http://localhost:8080/api/tfg-editor/usuario"; // Tu backend Sp
 
 export const registrarUsuario = async (usuario) => {
     try {
-        /*const response = await axios.post(`${API_URL}/registro`, usuario);
-        return response.data;*/
         await axios.post(`${API_URL}/registro`, usuario);
     } catch (error) {
-        throw error.response?.data || error.message;
+        throw error;
     }
 };
 
@@ -22,6 +20,6 @@ export const loginUsuario = async (usuario) => {
         //console.log(data.token);
         return data.usuario_id;
     } catch (error) {
-        throw error.response?.data || error.message;
+        throw error;
     }
 };

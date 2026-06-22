@@ -2,50 +2,61 @@ import React, { useState } from "react";
 import "./Registro.css";
 import { registrarUsuario } from "../services/usuarioService.jsx";
 import GoogleLogo from '../assets/IconoGoogle.jpg';
-import {useNavigate} from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 export default function Registro() {
     const [nombre, setNombre] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [copassword, setCopassword] = useState("");
-    //const [showPassword, setShowPassword] = useState(false);
+    const [errorMsg, setErrorMsg] = useState(""); // ← Estado para mostrar errores
 
     const navigate = useNavigate();
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-
-        /*const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$/;
-
-        if (!passwordRegex.test(password)) {
-            alert("La contraseña debe tener mínimo 8 caracteres, incluir mayúsculas, minúsculas, un número y un símbolo.");
-            return;
-        }*/
+        setErrorMsg(""); // ← Limpiar error anterior
 
         if (password !== copassword) {
-            alert("Las contraseñas no coinciden");
+            setErrorMsg("Las contraseñas no coinciden"); // ← Mostrar en pantalla
             return;
         }
 
         try {
-            const usuario = {nombre, email, password};
+            const usuario = { nombre, email, password };
             await registrarUsuario(usuario);
-            //alert("Usuario registrado correctamente");
             navigate(`/login`);
         } catch (error) {
-            alert("Error al registrar usuario: " + error);
+            // ← Mostrar error del backend en pantalla
+            let mensaje = "Error al registrar usuario";
+
+            if (error.response?.data?.message) {
+                mensaje = error.response.data.message;
+            } else if (error.response?.data) {
+                mensaje = error.response.data;
+            } else if (typeof error === "string") {
+                mensaje = error;
+            } else if (error.message) {
+                mensaje = error.message;
+            }
+
+            setErrorMsg(mensaje);
         }
     };
 
     return (
         <div className="container">
             <div className="card">
-
                 <h2>Crear cuenta nueva</h2>
 
-                <form onSubmit={handleSubmit}>
+                {/* ← Mensaje de error visible en la UI */}
+                {errorMsg && (
+                    <div className="error-message">
+                        {errorMsg}
+                    </div>
+                )}
 
+                <form onSubmit={handleSubmit}>
                     <input
                         type="text"
                         placeholder="Nombre"
@@ -54,29 +65,8 @@ export default function Registro() {
                         required
                     />
 
-                    {/*el código para poner el botón que controla la visibilidad de la contraseña*/}
-                    {/* <div className="input-group">
-                        <input
-                            type={showPassword ? "text" : "password"}
-                            placeholder="Contraseña"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            required
-                        />
-
-
-                        {password && (
-                            <button
-                                type="button"
-                                className="toggle-password"
-                                onClick={() => setShowPassword(!showPassword)}
-                            >
-                            </button>
-                        )}
-                    </div> */}
-
                     <input
-                        type={"password"}
+                        type="password"
                         placeholder="Contraseña"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
@@ -100,7 +90,7 @@ export default function Registro() {
 
                 <p
                     className="text-link"
-                    onClick={() => window.location.href = "/login"} // Cambia la ruta si es diferente
+                    onClick={() => window.location.href = "/login"}
                 >
                     ¿Quieres iniciar sesión?
                 </p>
@@ -115,7 +105,6 @@ export default function Registro() {
                     />
                     Registrarse con Google
                 </button>
-
             </div>
         </div>
     );

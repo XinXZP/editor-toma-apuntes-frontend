@@ -1,4 +1,4 @@
-import { NodeViewWrapper, NodeViewContent } from '@tiptap/react';
+import { NodeViewWrapper} from '@tiptap/react';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import mermaid from 'mermaid';
 import { Edit2, Check, X, Trash2, Maximize2, Minimize2, Copy } from 'lucide-react';
@@ -11,8 +11,9 @@ mermaid.initialize({
     securityLevel: 'strict',
 });
 
-export default function MermaidComponent({ node, updateAttributes, deleteNode, selected }) {
+export default function MermaidComponent({ node, updateAttributes, deleteNode, selected, editor }) {
     const { code } = node.attrs;
+    const isReadOnly = !editor?.isEditable;
     const containerRef = useRef(null);
     const [svg, setSvg] = useState('');
     const [error, setError] = useState('');
@@ -22,18 +23,16 @@ export default function MermaidComponent({ node, updateAttributes, deleteNode, s
     const [isLoading, setIsLoading] = useState(false);
 
     const cleanupMermaidErrors = useCallback(() => {
-        // Seleccionar todos los divs que Mermaid crea para errores (fuera de nuestro componente)
         const selectors = [
-            'div[id^="mermaid-"][id$="-error"]',  // Divs de error específicos
-            '.mermaid-error',                     // Clase de error
-            'svg[id^="mermaid-"][style*="display: none"]', // SVGs ocultos con errores
-            'div[id^="d3-container"]',            // Contenedores d3 que Mermaid crea
+            'div[id^="mermaid-"][id$="-error"]',
+            '.mermaid-error',
+            'svg[id^="mermaid-"][style*="display: none"]',
+            'div[id^="d3-container"]',
         ];
 
         selectors.forEach(selector => {
             const elements = document.querySelectorAll(selector);
             elements.forEach(el => {
-                // Solo eliminar si NO está dentro de nuestro componente
                 if (!el.closest('.mermaid-node')) {
                     el.remove();
                 }
@@ -41,7 +40,6 @@ export default function MermaidComponent({ node, updateAttributes, deleteNode, s
         });
     }, []);
 
-    // Renderizar diagrama cuando cambia el código
     useEffect(() => {
         const renderDiagram = async () => {
             if (!code || isEditing) return;
@@ -74,7 +72,6 @@ export default function MermaidComponent({ node, updateAttributes, deleteNode, s
                     throw new Error('Error de sintaxis en el diagrama');
                 }
 
-                // Bind functions después de que el SVG esté en el DOM
                 if (containerRef.current && bindFunctions) {
                     setTimeout(() => {
                         bindFunctions(containerRef.current);
@@ -101,19 +98,16 @@ export default function MermaidComponent({ node, updateAttributes, deleteNode, s
         return () => clearInterval(interval);
     }, [cleanupMermaidErrors]);
 
-    // Guardar cambios del editor
     const handleSave = useCallback(() => {
         updateAttributes({ code: editCode });
         setIsEditing(false);
     }, [editCode, updateAttributes]);
 
-    // Cancelar edición
     const handleCancel = useCallback(() => {
         setEditCode(code);
         setIsEditing(false);
     }, [code]);
 
-    // Copiar código al portapapeles
     const handleCopy = useCallback(async () => {
         try {
             await navigator.clipboard.writeText(code);
@@ -122,7 +116,6 @@ export default function MermaidComponent({ node, updateAttributes, deleteNode, s
         }
     }, [code]);
 
-    // Cerrar con Escape
     useEffect(() => {
         const handleEscape = (e) => {
             if (e.key === 'Escape' && isExpanded) {
@@ -133,13 +126,8 @@ export default function MermaidComponent({ node, updateAttributes, deleteNode, s
         return () => window.removeEventListener('keydown', handleEscape);
     }, [isExpanded]);
 
-
-
-
-
     return (
         <NodeViewWrapper className={`mermaid-node ${selected ? 'selected' : ''} ${isExpanded ? 'expanded' : ''}`} style={isExpanded ? { zIndex: 999 } : undefined}>
-            {/* Toolbar */}
             <div className="mermaid-toolbar">
                 <div className="toolbar-left">
                     <span className="mermaid-label">🧜‍♀️ Diagrama Mermaid</span>
@@ -147,7 +135,7 @@ export default function MermaidComponent({ node, updateAttributes, deleteNode, s
                 </div>
 
                 <div className="toolbar-actions">
-                    {isEditing ? (
+                    {isEditing && !isReadOnly ? (
                         <>
                             <button
                                 onClick={handleSave}
@@ -166,20 +154,24 @@ export default function MermaidComponent({ node, updateAttributes, deleteNode, s
                         </>
                     ) : (
                         <>
-                            <button
-                                onClick={() => setIsEditing(true)}
-                                className="action-btn edit"
-                                title="Editar código"
-                            >
-                                <Edit2 size={16} />
-                            </button>
-                            <button
-                                onClick={handleCopy}
-                                className="action-btn copy"
-                                title="Copiar código"
-                            >
-                                <Copy size={16} />
-                            </button>
+                            {!isReadOnly && (
+                                <>
+                                    <button
+                                        onClick={() => setIsEditing(true)}
+                                        className="action-btn edit"
+                                        title="Editar código"
+                                    >
+                                        <Edit2 size={16} />
+                                    </button>
+                                    <button
+                                        onClick={handleCopy}
+                                        className="action-btn copy"
+                                        title="Copiar código"
+                                    >
+                                        <Copy size={16} />
+                                    </button>
+                                </>
+                            )}
                             <button
                                 onClick={() => setIsExpanded(!isExpanded)}
                                 className="action-btn expand"
@@ -187,42 +179,34 @@ export default function MermaidComponent({ node, updateAttributes, deleteNode, s
                             >
                                 {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
                             </button>
-                            <button
-                                onClick={deleteNode}
-                                className="action-btn delete"
-                                title="Eliminar diagrama"
-                            >
-                                <Trash2 size={16} />
-                            </button>
+                            {!isReadOnly && (
+                                <button
+                                    onClick={deleteNode}
+                                    className="action-btn delete"
+                                    title="Eliminar diagrama"
+                                >
+                                    <Trash2 size={16} />
+                                </button>
+                            )}
                         </>
                     )}
                 </div>
             </div>
 
-            {/* Contenido */}
             <div className="mermaid-content">
-                {isEditing ? (
+                {isEditing && !isReadOnly ? (
                     <div className="mermaid-editor">
-            <textarea
-                value={editCode}
-                onChange={(e) => setEditCode(e.target.value)}
-                placeholder="Escribe tu código Mermaid aquí...
+                        <textarea
+                            value={editCode}
+                            onChange={(e) => setEditCode(e.target.value)}
+                            placeholder="Escribe tu código Mermaid aquí...
 Ejemplo:
 graph TD;
     A[Inicio] --> B{¿Condición?};
     B -->|Sí| C[Acción 1];
     B -->|No| D[Acción 2];"
-                spellCheck={false}
-            />
-                        {/*<div className="editor-help">
-                            <a
-                                href="https://mermaid.js.org/intro/syntax-reference.html"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                            >
-                                📖 Ver documentación de Mermaid
-                            </a>
-                        </div> */}
+                            spellCheck={false}
+                        />
                     </div>
                 ) : (
                     <div className={`mermaid-preview ${isExpanded ? 'expanded' : ''}`}>
@@ -237,9 +221,11 @@ graph TD;
                             <div className="error-state">
                                 <strong>Error en el diagrama:</strong>
                                 <pre>{error}</pre>
-                                <button onClick={() => setIsEditing(true)} className="fix-btn">
-                                    Corregir código
-                                </button>
+                                {!isReadOnly && (
+                                    <button onClick={() => setIsEditing(true)} className="fix-btn">
+                                        Corregir código
+                                    </button>
+                                )}
                             </div>
                         )}
 
@@ -253,7 +239,11 @@ graph TD;
 
                         {!code && !isLoading && (
                             <div className="empty-state">
-                                <p>Haz clic en ✏️ para agregar código Mermaid</p>
+                                {!isReadOnly ? (
+                                    <p>Haz clic en ✏️ para agregar código Mermaid</p>
+                                ) : (
+                                    <p>Diagrama Mermaid vacío</p>
+                                )}
                             </div>
                         )}
                     </div>

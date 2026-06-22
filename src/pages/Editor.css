@@ -1047,3 +1047,688 @@ body {
 .dropdown-item:hover {
     background: #f5f5f5;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/*imagen */
+.editor-image {
+    max-width: 100%;
+    height: auto;
+    border-radius: 4px;
+    margin: 8px 0;
+    display: block;
+}
+
+.ProseMirror img {
+    max-width: 100%;
+    height: auto;
+    cursor: pointer;
+    transition: box-shadow 0.2s;
+    visibility: visible !important;
+    opacity: 1 !important;
+}
+
+.ProseMirror img:hover {
+    box-shadow: 0 0 0 2px #3b82f6;
+}
+
+/*.ProseMirror img.ProseMirror-selectednode {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+}*/
+
+/* ===== WRAPPER REDIMENSIONABLE ===== */
+
+/* ===== CONTENEDOR PRINCIPAL (sin overflow) ===== */
+/* ===== CONTENEDOR PRINCIPAL ===== */
+.resizable-image-container {
+    display: inline-block;
+    position: relative;
+    max-width: 100%;
+    margin: 8px 0;
+    user-select: none;
+}
+
+/* ===== WRAPPER ===== */
+.resizable-image-wrapper {
+    display: inline-block;
+    position: relative;
+    overflow: hidden;
+}
+
+.resizable-image-wrapper .resizable-image {
+    display: block;
+    max-width: none;
+}
+
+/* ===== SOLO LOS 4 PUNTOS, SIN OUTLINE ===== */
+/* No hay .selected ni .cropping con outline aquí */
+
+/* ===== HANDLES ===== */
+.resize-handle {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    background-color: #3b82f6;
+    border: 2px solid white;
+    border-radius: 50%;
+    z-index: 100;
+    transition: transform 0.15s, background-color 0.15s;
+    display: none; /* JS los muestra */
+}
+
+.resize-handle:hover {
+    transform: scale(1.3);
+    background-color: #2563eb;
+}
+
+/* ===== RECORTE ===== */
+.crop-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+    z-index: 20;
+}
+
+.crop-selection {
+    position: absolute;
+    border: 2px dashed #3b82f6;
+    background: rgba(59, 130, 246, 0.2);
+    pointer-events: none;
+    z-index: 15;
+}
+
+.crop-label {
+    position: absolute;
+    top: -30px;
+    left: 0;
+    background: #f59e0b;
+    color: white;
+    padding: 4px 12px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: bold;
+    z-index: 100;
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+/* ===== DROP CURSOR ===== */
+
+.ProseMirror-dropcursor {
+    background-color: #3b82f6;
+    width: 2px;
+    height: 20px;
+    animation: pulse 1s infinite;
+    pointer-events: none;
+    position: absolute;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+}
+
+/* AÑADE ESTO A TU CSS */
+
+/* ===== BARRA DE ALINEACIÓN FLOTANTE ===== */
+.image-align-toolbar {
+    position: absolute;
+    top: -40px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 4px;
+    background: #1f2937;
+    padding: 4px 8px;
+    border-radius: 6px;
+    z-index: 200;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    white-space: nowrap;
+    align-items: center;
+}
+
+.image-align-toolbar::after {
+    content: '';
+    position: absolute;
+    bottom: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-width: 6px 6px 0;
+    border-style: solid;
+    border-color: #1f2937 transparent transparent;
+}
+
+.image-align-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: #9ca3af;
+    padding: 4px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.2s;
+}
+
+.image-align-btn:hover {
+    background: #374151;
+    color: white;
+}
+
+.image-align-btn.active {
+    background: #3b82f6;
+    color: white;
+}
+
+/* ===== ALINEACIONES ===== */
+.resizable-image-wrapper[data-align="center"] {
+    margin: 0 auto;
+    display: block;
+}
+
+.resizable-image-wrapper[data-align="right"] {
+    margin-left: auto;
+    margin-right: 0;
+    display: block;
+}
+
+.resizable-image-wrapper[data-align="left"] {
+    margin-right: auto;
+    margin-left: 0;
+    display: block;
+}
+
+/* Flotación de texto */
+.resizable-image-wrapper[data-float-text="true"][data-align="left"] {
+    float: left;
+    margin: 0 16px 8px 0;
+}
+
+.resizable-image-wrapper[data-float-text="true"][data-align="right"] {
+    float: right;
+    margin: 0 0 8px 16px;
+}
+
+.resizable-image-outer {
+    position: relative;
+    margin: 8px 0;
+    user-select: none;
+}
+
+/*.resizable-image-outer.selected {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+}*/
+
+/* ===== ALINEACIONES DEL OUTER ===== */
+.resizable-image-outer[data-align="center"] {
+    text-align: center;
+}
+
+.resizable-image-outer[data-align="right"] {
+    text-align: right;
+}
+
+/* ===== FLOTACIÓN DE TEXTO ===== */
+.resizable-image-outer[data-float-text="true"][data-align="left"] {
+    float: left;
+    /*margin: 8px 8px 8px 0 !important;*/
+}
+
+.resizable-image-outer[data-float-text="true"][data-align="right"] {
+    float: right;
+    /*margin: 8px 0 8px 8px !important;*/
+}
+
+/* Limpiar floats */
+.ProseMirror::after {
+    content: '';
+    display: table;
+    clear: both;
+}
+
+/* Selección de imagen */
+.resizable-image-container.selected {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+}
+
+/* Eliminar outline de ProseMirror en nuestras imágenes */
+.ProseMirror .resizable-image-container.ProseMirror-selectednode {
+    outline: none;
+}
+
+.ProseMirror .resizable-image-container.ProseMirror-selectednode .resizable-image {
+    outline: none;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/*audio*/
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2000;
+    backdrop-filter: blur(4px);
+}
+
+.audio-modal {
+    background: white;
+    border-radius: 16px;
+    width: 90%;
+    max-width: 420px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+    overflow: hidden;
+    animation: modalIn 0.3s ease;
+}
+
+@keyframes modalIn {
+    from {
+        opacity: 0;
+        transform: translateY(20px) scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.audio-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 24px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.audio-modal-header h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: #1a1a1a;
+}
+
+.modal-close {
+    background: none;
+    border: none;
+    font-size: 24px;
+    color: #6b7280;
+    cursor: pointer;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    transition: all 0.2s;
+}
+
+.modal-close:hover {
+    background: #f3f4f6;
+    color: #1a1a1a;
+}
+
+.audio-modal-body {
+    padding: 32px 24px;
+}
+
+/* Sección de grabación */
+.recording-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+}
+
+.recording-indicator {
+    position: relative;
+    width: 100px;
+    height: 100px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #f3f4f6;
+    color: #6b7280;
+    transition: all 0.3s ease;
+}
+
+.recording-indicator.recording {
+    background: #fef2f2;
+    color: #ef4444;
+}
+
+.recording-pulse {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    border: 2px solid #ef4444;
+    opacity: 0;
+}
+
+.recording-indicator.recording .recording-pulse {
+    animation: pulse-ring 1.5s infinite;
+}
+
+@keyframes pulse-ring {
+    0% {
+        transform: scale(1);
+        opacity: 0.5;
+    }
+    100% {
+        transform: scale(1.5);
+        opacity: 0;
+    }
+}
+
+.recording-timer {
+    font-size: 36px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.timer-active {
+    color: #ef4444;
+}
+
+.timer-idle {
+    color: #9ca3af;
+}
+
+.recording-controls {
+    display: flex;
+    gap: 12px;
+}
+
+.btn-record-start,
+.btn-record-stop,
+.btn-discard,
+.btn-upload {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 24px;
+    border: none;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-record-start {
+    background: #ef4444;
+    color: white;
+}
+
+.btn-record-start:hover {
+    background: #dc2626;
+    transform: translateY(-1px);
+}
+
+.btn-record-stop {
+    background: #1f2937;
+    color: white;
+}
+
+.btn-record-stop:hover {
+    background: #374151;
+}
+
+.recording-hint {
+    color: #6b7280;
+    font-size: 13px;
+    margin: 0;
+}
+
+/* Sección de previsualización */
+.preview-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+}
+
+.preview-icon {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: #eff6ff;
+    color: #3b82f6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.audio-preview {
+    width: 100%;
+    height: 40px;
+}
+
+.preview-info {
+    text-align: center;
+    color: #6b7280;
+    font-size: 13px;
+}
+
+.preview-info p {
+    margin: 4px 0;
+}
+
+.preview-controls {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+}
+
+.btn-discard {
+    flex: 1;
+    background: #f3f4f6;
+    color: #4b5563;
+    justify-content: center;
+}
+
+.btn-discard:hover {
+    background: #e5e7eb;
+}
+
+.btn-upload {
+    flex: 2;
+    background: #3b82f6;
+    color: white;
+    justify-content: center;
+}
+
+.btn-upload:hover {
+    background: #2563eb;
+    transform: translateY(-1px);
+}
+
+
+
+
+
+
+
+
+
+
+
+
+/*nodo audio*/
+/* ===== NODO DE AUDIO ===== */
+.audio-node {
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin: 12px 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+}
+
+.audio-node:hover {
+    border-color: #3b82f6;
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.1);
+}
+
+.audio-node.ProseMirror-selectednode {
+    border-color: #3b82f6;
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+}
+
+.audio-player {
+    width: 100%;
+    height: 40px;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/*permisos*/
+.permiso-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 500;
+    margin-top: 4px;
+    width: fit-content;
+}
+
+.permiso-lectura {
+    background-color: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+
+.permiso-edicion {
+    background-color: #dbeafe;
+    color: #1e40af;
+    border: 1px solid #bfdbfe;
+}
+
+.permiso-admin {
+    background-color: #d1fae5;
+    color: #065f46;
+    border: 1px solid #a7f3d0;
+}
+
+/* ========== MODO SOLO LECTURA ========== */
+.editor-content.read-only {
+    background-color: #fafafa;
+}
+
+.editor-content.read-only .ProseMirror {
+    caret-color: transparent !important; /* Oculta el cursor de texto */
+}
+
+.editor-content.read-only p,
+.editor-content.read-only h1,
+.editor-content.read-only h2,
+.editor-content.read-only li {
+    cursor: default;
+}
+
+/* Input de título en modo solo lectura */
+.titulo-input[readonly] {
+    border: none;
+    background: transparent;
+    pointer-events: none;
+    color: #374151;
+}
+
+/* Toolbar en modo solo lectura (menos botones) */
+.toolbar:has(~ .read-only-banner) {
+    opacity: 0.8;
+}
+
+/* Estado de guardado en solo lectura */
+.estado-texto {
+    font-size: 12px;
+    color: #6b7280;
+}
+
+
+
+
+
+
+
+
+
+
+
+
