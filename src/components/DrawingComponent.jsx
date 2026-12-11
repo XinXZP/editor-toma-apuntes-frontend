@@ -3,13 +3,9 @@ import { NodeViewWrapper } from '@tiptap/react';
 import {
     Pencil, Eraser, Trash2, Download, Maximize2, Minimize2,
     Palette, Minus, X, GripVertical, Undo2, Redo2, Sigma,
-    MousePointer2, PencilLine, Paintbrush
+    MousePointer2, PencilLine, Paintbrush, Shapes
 } from 'lucide-react';
-/*import {
-    improveStroke,
-    applySmoothing,
-    getStrokeCharacteristics
-} from '../extensions/shapeRecognizer';*/
+import { recognizeShape } from '../extensions/shapeRecognizer';
 import FormulaInput from './FormulaInput';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
@@ -72,8 +68,6 @@ export default function DrawingComponent(props) {
     const [isExpanded, setIsExpanded] = useState(false);
     const [showColorPicker, setShowColorPicker] = useState(false);
     const [showSizePicker, setShowSizePicker] = useState(false);
-    const [shapeImprovementEnabled, setShapeImprovementEnabled] = useState(true);
-    //const [lastStrokeCharacteristics, setLastStrokeCharacteristics] = useState(null);
 
     const [showFormulaInput, setShowFormulaInput] = useState(false);
     const [formulaPlacementMode, setFormulaPlacementMode] = useState(false);
@@ -86,8 +80,6 @@ export default function DrawingComponent(props) {
 
     const [editingFormula, setEditingFormula] = useState(null);
 
-    const [smoothingEnabled, setSmoothingEnabled] = useState(true);
-
     const {
         strokes = [],
         formulas = [],
@@ -96,6 +88,7 @@ export default function DrawingComponent(props) {
         expandedWidth = EXPANDED_WIDTH,
         expandedHeight = EXPANDED_HEIGHT,
         backgroundColor = '#ffffff',
+        shapeRecognition = false,
     } = node.attrs;
 
     const [history, setHistory] = useState(() => {
@@ -380,47 +373,33 @@ export default function DrawingComponent(props) {
         if (!isDrawing || !currentStroke) return;
         setIsDrawing(false);
 
-        let finalStroke = currentStroke;
-
-        /*if (smoothingEnabled && tool === 'pen') {
-            const smoothed = applySmoothing(currentStroke, {
-                size: brushSize * 2.5,
-                thinning: 0.5,
-                smoothing: 0.5,
-                streamline: 0.5,
-            });
-            finalStroke = smoothed;
-        }
-
-        if (shapeImprovementEnabled && tool === 'pen') {
-            finalStroke = improveStroke(finalStroke, {
-                epsilon: 5,
-                snapAngles: true,
-                sharpenCorners: true,
-                autoClose: true,
-                smooth: true
-            });
-
-            const characteristics = getStrokeCharacteristics(finalStroke.points);
-            setLastStrokeCharacteristics(characteristics);
-        }*/
-
         const currentActions = history[historyIndex] || [];
-        const newActions = [...currentActions, { type: 'stroke', data: finalStroke }];
+        const handDrawnActions = [...currentActions, { type: 'stroke', data: currentStroke }];
 
-        setHistory(prev => {
-            const newHistory = prev.slice(0, historyIndex + 1);
-            newHistory.push(newActions);
-            return newHistory;
-        });
-        setHistoryIndex(prev => prev + 1);
+        // Botón "Figuras": sustituir el trazo por la figura limpia si se reconoce
+        const recognized = shapeRecognition && currentStroke.tool === 'pen'
+            ? recognizeShape(currentStroke.points)
+            : null;
+
+        const newActions = recognized
+            ? [...currentActions, {
+                type: 'stroke',
+                data: { ...currentStroke, points: recognized.points, shape: recognized.shape },
+            }]
+            : handDrawnActions;
+
+        // Con figura reconocida se guardan dos pasos en el historial (a mano → limpia),
+        // para que deshacer devuelva el trazo original
+        const steps = recognized ? [handDrawnActions, newActions] : [newActions];
+        setHistory(prev => [...prev.slice(0, historyIndex + 1), ...steps]);
+        setHistoryIndex(prev => prev + steps.length);
 
         const newStrokes = newActions.filter(a => a.type === 'stroke').map(a => a.data);
         const newFormulas = newActions.filter(a => a.type === 'formula').map(a => a.data);
 
         updateAttributes({ strokes: newStrokes, formulas: newFormulas });
         setCurrentStroke(null);
-    }, [isDrawing, currentStroke, isDraggingFormula, history, historyIndex, shapeImprovementEnabled, tool, brushSize, smoothingEnabled, updateAttributes, isReadOnly]);
+    }, [isDrawing, currentStroke, isDraggingFormula, history, historyIndex, shapeRecognition, updateAttributes, isReadOnly]);
 
     const editSelectedFormula = useCallback(() => {
         if (isReadOnly) return;
@@ -892,39 +871,14 @@ export default function DrawingComponent(props) {
                                 <Sigma size={16} />
                             </button>
 
-                            {/*<button
-                                className={`tool-btn ${shapeImprovementEnabled ? 'active' : ''}`}
-                                onClick={() => setShapeImprovementEnabled(!shapeImprovementEnabled)}
-                                title={shapeImprovementEnabled ? 'Mejora de figuras: ON' : 'Mejora de figuras: OFF'}
-                            >
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <polygon points="12 2 2 7 12 12 22 7 12 2" />
-                                    <polyline points="2 17 12 22 22 17" />
-                                    <polyline points="2 12 12 17 22 12" />
-                                </svg>
-                            </button>
-
                             <button
-                                className={`tool-btn ${smoothingEnabled ? 'active' : ''}`}
-                                onClick={() => setSmoothingEnabled(!smoothingEnabled)}
-                                title={smoothingEnabled ? 'Suavizado: ON' : 'Suavizado: OFF'}
+                                className={`tool-btn ${shapeRecognition ? 'active' : ''}`}
+                                onClick={() => updateAttributes({ shapeRecognition: !shapeRecognition })}
+                                title={shapeRecognition ? 'Figuras: activado' : 'Figuras: desactivado'}
+                                aria-pressed={shapeRecognition}
                             >
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <path d="M3 12c0-4.97 4.03-9 9-9s9 4.03 9 9-4.03 9-9 9" />
-                                    <path d="M12 3c4.97 0 9 4.03 9 9" strokeDasharray="2 2" />
-                                </svg>
+                                <Shapes size={16} />
                             </button>
-
-                            {lastStrokeCharacteristics && (
-                                <span className="shape-indicator" style={{
-                                    fontSize: '11px',
-                                    color: '#666',
-                                    marginLeft: '4px',
-                                }}>
-                                    {lastStrokeCharacteristics.isClosed ? 'Cerrado' : 'Abierto'} ·
-                                    Rectilineidad: {Math.round(lastStrokeCharacteristics.straightness * 100)}%
-                                </span>
-                            )*/}
                         </div>
 
                         <div className="toolbar-right">

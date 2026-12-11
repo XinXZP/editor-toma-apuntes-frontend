@@ -95,6 +95,14 @@ export const DrawingNode = Node.create({
                     'data-bg': attributes.backgroundColor,
                 }),
             },
+            // Botón "Figuras": reconocer rectángulos, triángulos y círculos dibujados a mano
+            shapeRecognition: {
+                default: false,
+                parseHTML: (element) => element.getAttribute('data-shape-recognition') === 'true',
+                renderHTML: (attributes) => ({
+                    'data-shape-recognition': String(!!attributes.shapeRecognition),
+                }),
+            },
             isExpanded: {
                 default: false,
                 parseHTML: () => false,
